@@ -5,8 +5,10 @@ The person who owns these apps is Zach: "Zach" below means him.
 
 ## What this is
 
+This app is **Counterlot** (`counterlot`). Fair, verified drawings for scarce trading card releases, with pickup at your shop counter.
+
 A small full-stack web app that runs on Cloudflare Workers: server-rendered React pages, email + password accounts,
-a D1 (SQLite) database and Stripe Checkout in test mode. Every app in the Autonomous App Lab starts as a copy of it.
+a D1 (SQLite) database and Stripe Checkout in test mode. It started as a copy of `gebs2180/app-template`.
 Plans and decisions live in `gebs2180/autonomy`.
 
 ## Stack

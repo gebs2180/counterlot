@@ -1,8 +1,10 @@
-# App Template
+# Counterlot
 
-The golden template every Autonomous App Lab app starts from: a server-rendered React app on Cloudflare Workers
-with accounts, a database and payments wired up, tested and locked down. The plan and decisions live in
-[gebs2180/autonomy](https://github.com/gebs2180/autonomy).
+Fair, verified drawings for scarce trading card releases, with pickup at your shop counter.
+
+Built from [gebs2180/app-template](https://github.com/gebs2180/app-template), the golden template of the
+Autonomous App Lab: a server-rendered React app on Cloudflare Workers with accounts, a database and payments.
+The lab's plan and decisions live in [gebs2180/autonomy](https://github.com/gebs2180/autonomy).
 
 - **Web**: React Router 8 (framework mode) on Cloudflare Workers, React 19, TypeScript (strict), Vite
 - **UI**: shadcn/ui and Tailwind CSS, designed in [DESIGN.md](DESIGN.md), WCAG 2.2 AA
@@ -64,5 +66,5 @@ database and secrets (`BETTER_AUTH_SECRET`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK
 with `npx wrangler secret put <NAME> --env <environment>`. The Worker validates its configuration on every request
 and refuses to serve with a missing secret, a placeholder value or a live Stripe key outside production.
 
-The preview's address is https://template.autoshed.app. [docs/deploy.md](docs/deploy.md) is the runbook for deploying
+The preview's address is https://counterlot.autoshed.app. [docs/deploy.md](docs/deploy.md) is the runbook for deploying
 it and tearing it down.
