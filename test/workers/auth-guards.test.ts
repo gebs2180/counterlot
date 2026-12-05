@@ -38,6 +38,8 @@ const PUBLIC_ROUTES = new Set([
 const PROTECTED_PATHS: Record<string, string> = {
   dashboard: "/dashboard?tab=notes",
   "checkout-success": "/checkout/success?session_id=cs_test_guard",
+  admin: "/admin",
+  "admin.waitlist-csv": "/admin/waitlist.csv",
 };
 
 const routeName = (file: string) => file.replace(/^.*\/routes\//, "").replace(/\.tsx?$/, "");

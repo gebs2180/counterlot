@@ -1,6 +1,6 @@
 ---
 version: alpha
-name: App Template
+name: Counterlot
 description: >-
   Calm, legible and trustworthy. Warm neutral surfaces, one blue accent, a typeface built for legibility, and
   plain-spoken copy. A neutral starting point that each app replaces with its own identity.
@@ -167,7 +167,7 @@ components:
     typography: "{typography.label}"
 ---
 
-# App Template design system
+# Counterlot design system
 
 The visual system every app starts from. Tokens live in the front matter above and in `app/app.css`; the two must
 match (`test/node/design-tokens.test.ts` checks the values and their contrast). Components come from shadcn/ui

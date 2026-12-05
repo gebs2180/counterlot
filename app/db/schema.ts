@@ -9,7 +9,7 @@
  * Portability: keep defaults in TypeScript (`$defaultFn`) rather than SQLite-only SQL, so moving to Postgres later
  * only means switching the column builders (sqlite-core -> pg-core) and regenerating migrations.
  */
-import { index, integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import { index, integer, primaryKey, sqliteTable, text } from "drizzle-orm/sqlite-core";
 
 import { user } from "./auth-schema";
 
@@ -105,4 +105,40 @@ export const stripeEvent = sqliteTable("stripe_event", {
   processedAt: integer("processed_at", { mode: "timestamp_ms" })
     .notNull()
     .$defaultFn(() => new Date()),
+});
+
+/** People who asked to hear when the product exists. Personal data: deleted on request (see the privacy note). */
+export const waitlist = sqliteTable("waitlist", {
+  id: text("id")
+    .primaryKey()
+    .$defaultFn(() => crypto.randomUUID()),
+  /** Lowercased, so one address joins once. */
+  email: text("email").notNull().unique(),
+  shopName: text("shop_name"),
+  city: text("city"),
+  lastRelease: text("last_release"),
+  /** One of TRAFFIC_SOURCES (app/lib/traffic.ts). */
+  utmSource: text("utm_source").notNull(),
+  createdAt: integer("created_at", { mode: "timestamp_ms" })
+    .notNull()
+    .$defaultFn(() => new Date()),
+});
+
+/** Home page views per UTC day and traffic source. Counts only: nothing about who viewed. */
+export const pageView = sqliteTable(
+  "page_view",
+  {
+    /** "YYYY-MM-DD", UTC. */
+    day: text("day").notNull(),
+    utmSource: text("utm_source").notNull(),
+    views: integer("views").notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.day, table.utmSource] })],
+);
+
+/** Fixed-window counters for public forms. Keys are keyed hashes, never raw network addresses. */
+export const formRateLimit = sqliteTable("form_rate_limit", {
+  key: text("key").primaryKey(),
+  count: integer("count").notNull(),
+  windowStart: integer("window_start", { mode: "timestamp_ms" }).notNull(),
 });
