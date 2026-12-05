@@ -1,0 +1,53 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    # Wait a few days after a release before proposing it: most malicious or broken publishes are pulled by then.
+    cooldown:
+      default-days: 3
+    open-pull-requests-limit: 10
+    commit-message:
+      prefix: deps
+    # Major versions held back. Each entry names what has to change before it can be removed.
+    ignore:
+      # Node's types follow the runtime major in .nvmrc (24). Raise both together, by hand.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+      # typescript-eslint needs TypeScript below 6.1: 7.0 ships without the JavaScript API it is built on. Remove
+      # when the typescript peer range of typescript-eslint includes 7.x
+      # (https://github.com/typescript-eslint/typescript-eslint/issues/10940).
+      - dependency-name: "typescript"
+        versions: ["7.x"]
+      # eslint-plugin-jsx-a11y (6.10.2) accepts ESLint 9 at most, so `npm ci` fails on 10. Remove both entries together
+      # when its eslint peer range includes 10 (https://github.com/jsx-eslint/eslint-plugin-jsx-a11y/issues/1075).
+      - dependency-name: "eslint"
+        versions: ["10.x"]
+      - dependency-name: "@eslint/js"
+        versions: ["10.x"]
+    groups:
+      # Packages that must move together.
+      react-router:
+        patterns: ["react-router", "@react-router/*"]
+      cloudflare:
+        patterns: ["wrangler", "@cloudflare/*"]
+      react:
+        patterns: ["react", "react-dom", "@types/react", "@types/react-dom"]
+      # Everything else: one PR for minor and patch updates; majors get their own PRs.
+      minor-and-patch:
+        update-types: ["minor", "patch"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 3
+    commit-message:
+      prefix: ci
+    groups:
+      actions:
+        patterns: ["*"]
