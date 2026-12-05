@@ -70,6 +70,19 @@ npm.cmd run db:migrate:preview
 This runs `wrangler d1 migrations apply DB --remote --env preview --config wrangler.jsonc` and asks before it
 applies anything. Check that it lists every file in `migrations/`, then confirm.
 
+## Landing page phase: the short path
+
+While the app is a landing page and waitlist, checkout and public sign-up are off, so Stripe and Resend aren't
+needed: skip steps 4 and 5 and use the stand-ins under "Without Stripe or Resend" in step 6. Do steps 1 to 3,
+then 3a, 6 (including its two extra secrets), 7, 7a and 8.
+
+## 3a. Turnstile widget (Zach)
+
+In the Cloudflare dashboard (lab account > **Turnstile > Add widget**): hostname `counterlot.autoshed.app`, mode
+**Managed**. The **site key** is public: it goes into `TURNSTILE_SITE_KEY` in `env.preview.vars` in
+`wrangler.jsonc`, through a small PR together with the database id. The **secret key** goes only into
+`wrangler secret put` in step 6.
+
 ## 4. Stripe: webhook endpoint (Zach, test mode)
 
 In the **Autoshed** Stripe account, switch to **test mode** (or the test sandbox). Then go to
@@ -164,7 +177,20 @@ The Resend sending key from step 5 (`re_...`):
 npx.cmd wrangler secret put RESEND_API_KEY --config wrangler.jsonc --env preview
 ```
 
-Check that all four are set (this prints names only, read-only):
+The Turnstile secret key from step 3a:
+
+```powershell
+npx.cmd wrangler secret put TURNSTILE_SECRET_KEY --config wrangler.jsonc --env preview
+```
+
+Who may open `/admin`: your address (comma-separated for more than one). It is a secret only to keep it out of this
+public repository:
+
+```powershell
+npx.cmd wrangler secret put ADMIN_EMAILS --config wrangler.jsonc --env preview
+```
+
+Check that all six are set (this prints names only, read-only):
 
 ```powershell
 npx.cmd wrangler secret list --config wrangler.jsonc --env preview
@@ -200,6 +226,18 @@ This builds with `CLOUDFLARE_ENV=preview`, then runs `wrangler deploy`. The firs
 Domain `counterlot.autoshed.app` (DNS record and certificate), which can take a minute or two. The output ends with
 the version id and `counterlot.autoshed.app (custom domain)`.
 
+## 7a. Create your admin account (Zach)
+
+Public sign-up is off, so this writes the account straight into the database. It asks for your address (the one in
+`ADMIN_EMAILS`) and a password of at least 15 characters, which isn't shown or saved in plain text. Running it again
+resets the password:
+
+```powershell
+npm.cmd run admin:create -- --env preview
+```
+
+Then sign in at `https://counterlot.autoshed.app/sign-in?redirectTo=%2Fadmin`.
+
 ## 8. Smoke test (anyone)
 
 ```powershell
@@ -210,11 +248,23 @@ Read-only. It checks `/healthz` (configuration valid, D1 answering, version id),
 headers, that `/dashboard` turns anonymous visitors away, and that `GET /api/stripe/webhook` is refused. If
 `/healthz` answers 500, read the logs (step 9): `config.invalid` names the missing or wrong setting.
 
-Then, if Stripe and Resend have real keys, check it by hand in a browser:
+Then check the landing page by hand in a browser:
 
-1. Sign up with a real address and open the emailed link.
-2. Buy the example product with test card `4242 4242 4242 4242`, any future date and any CVC.
-3. The dashboard shows the purchase as paid. In Stripe, the destination shows the event as delivered with a 200.
+1. Open `https://counterlot.autoshed.app/?utm_source=ads` in a private window, wait for the spam check and join the
+   waitlist with a test address.
+2. Sign in at `/sign-in?redirectTo=%2Fadmin` (step 7a). The row is there under `ads`, with a view counted.
+3. Delete the test row, and check that `/sign-up` answers "Page not found".
+
+The checkout and sign-up checks come back with the MVP, when `CHECKOUT_ENABLED` and `PUBLIC_SIGNUP` are `"true"`.
+
+## Before launch (Zach, after Gate 0)
+
+- **`privacy@autoshed.app` must receive mail**, because the privacy note sends deletion requests there. For example:
+  Cloudflare dashboard > `autoshed.app` > **Email > Email Routing**, with a rule that forwards `privacy@` to you.
+  Send it a test message. Check that Resend's records for sending still show **Verified** afterwards.
+- Production: its database, `APP_URL`, `EMAIL_FROM`, `routes`, its own Turnstile widget (or the same widget with the
+  production hostname added) and every secret, then the migrations, the deploy and `admin:create -- --env production`.
+- Point the ad at `?utm_source=ads` and direct notes at `?utm_source=direct-note`. Anything else counts as `other`.
 
 ## 9. Live logs (anyone signed in)
 

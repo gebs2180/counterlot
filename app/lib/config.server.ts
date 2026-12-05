@@ -24,6 +24,17 @@ export interface AppConfig {
   resendApiKey: string | undefined;
   /** Unset only in local development, where checkout is disabled until keys are added. */
   stripe: StripeConfig | undefined;
+  /** Parts of the app that are built but switched off while it is only a landing page and waitlist. */
+  features: { publicSignup: boolean; checkout: boolean };
+  /** Lowercase email addresses that may open /admin. Empty means nobody. */
+  adminEmails: readonly string[];
+  /** Unset when no Turnstile widget is configured: the waitlist then relies on its honeypot and rate limits. */
+  turnstile: TurnstileConfig | undefined;
+}
+
+export interface TurnstileConfig {
+  siteKey: string;
+  secretKey: string;
 }
 
 export class ConfigError extends Error {
@@ -52,6 +63,12 @@ const envSchema = z.object({
   RESEND_API_KEY: optionalString,
   STRIPE_SECRET_KEY: optionalString,
   STRIPE_WEBHOOK_SECRET: optionalString,
+  // Anything but "true" is off.
+  PUBLIC_SIGNUP: z.enum(["true", "false"]).default("false"),
+  CHECKOUT_ENABLED: z.enum(["true", "false"]).default("false"),
+  ADMIN_EMAILS: optionalString,
+  TURNSTILE_SITE_KEY: optionalString,
+  TURNSTILE_SECRET_KEY: optionalString,
 });
 
 export function isLiveStripeKey(key: string): boolean {
@@ -157,6 +174,19 @@ export function parseConfig(env: Record<string, unknown>): AppConfig {
     }),
   );
 
+  const adminEmails = (vars.ADMIN_EMAILS ?? "")
+    .split(",")
+    .map((email) => email.trim().toLowerCase())
+    .filter(Boolean);
+  if (adminEmails.some((email) => !email.includes("@"))) {
+    problems.push("ADMIN_EMAILS must be a comma-separated list of email addresses");
+  }
+
+  const { TURNSTILE_SITE_KEY: siteKey, TURNSTILE_SECRET_KEY: turnstileSecret } = vars;
+  if (Boolean(siteKey) !== Boolean(turnstileSecret)) {
+    problems.push("TURNSTILE_SITE_KEY and TURNSTILE_SECRET_KEY must be set together, or both left empty");
+  }
+
   if (problems.length > 0) throw new ConfigError(problems);
 
   return {
@@ -166,6 +196,9 @@ export function parseConfig(env: Record<string, unknown>): AppConfig {
     emailFrom: vars.EMAIL_FROM,
     resendApiKey: vars.RESEND_API_KEY,
     stripe,
+    features: { publicSignup: vars.PUBLIC_SIGNUP === "true", checkout: vars.CHECKOUT_ENABLED === "true" },
+    adminEmails,
+    turnstile: siteKey && turnstileSecret ? { siteKey, secretKey: turnstileSecret } : undefined,
   };
 }
 

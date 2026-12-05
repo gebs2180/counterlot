@@ -26,8 +26,9 @@ npm run setup      # .dev.vars with a generated auth secret, plus the local data
 npm run dev        # http://localhost:5173
 ```
 
-Sign up, then open the confirmation link that the dev server prints in its terminal (no email is sent until
-`RESEND_API_KEY` is set). Or run `npm run db:seed` for a ready-made demo account.
+For now the app is a landing page and waitlist: public sign-up is off. `npm run db:seed` makes a local demo account
+(to open `/admin` with it, put its address in `ADMIN_EMAILS` in `.dev.vars`). To work on sign-up or checkout, set
+`PUBLIC_SIGNUP` or `CHECKOUT_ENABLED` to `"true"` in the top level of `wrangler.jsonc`.
 
 ### Optional: Stripe test checkout and real email
 
@@ -62,8 +63,8 @@ Restart `npm run dev` after editing `.dev.vars`. Live Stripe keys are refused ou
 ## Environments
 
 `wrangler.jsonc` defines local (top level), `preview` and `production`. Each deployed environment has its own D1
-database and secrets (`BETTER_AUTH_SECRET`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `RESEND_API_KEY`), set
-with `npx wrangler secret put <NAME> --env <environment>`. The Worker validates its configuration on every request
+database and secrets (`BETTER_AUTH_SECRET`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `RESEND_API_KEY`, `ADMIN_EMAILS`,
+`TURNSTILE_SECRET_KEY`), set with `npx wrangler secret put <NAME> --env <environment>`. The Worker validates its configuration on every request
 and refuses to serve with a missing secret, a placeholder value or a live Stripe key outside production.
 
 The preview's address is https://counterlot.autoshed.app. [docs/deploy.md](docs/deploy.md) is the runbook for deploying

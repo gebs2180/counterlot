@@ -15,6 +15,15 @@ const TEST_SECRETS = {
   STRIPE_SECRET_KEY: ["sk", "test", "vitestOnlyNotARealKey0000"].join("_"),
   STRIPE_WEBHOOK_SECRET: ["whsec", "vitestOnlyNotARealSecret0000"].join("_"),
   RESEND_API_KEY: "",
+  ADMIN_EMAILS: "admin@example.test",
+  TURNSTILE_SECRET_KEY: "",
+};
+
+/** The MVP's switched-off parts stay on in tests, so they keep working. Landing-page tests switch them off. */
+const TEST_VARS = {
+  PUBLIC_SIGNUP: "true",
+  CHECKOUT_ENABLED: "true",
+  TURNSTILE_SITE_KEY: "",
 };
 
 export default defineConfig({
@@ -33,6 +42,7 @@ export default defineConfig({
             miniflare: {
               bindings: {
                 ...TEST_SECRETS,
+                ...TEST_VARS,
                 TEST_MIGRATIONS: await readD1Migrations("./migrations"),
               },
             },

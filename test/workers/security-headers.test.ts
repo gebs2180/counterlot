@@ -15,15 +15,15 @@ describe("document CSP", () => {
   const nonce = createNonce();
   const policy = directives(documentCsp({ nonce, isDev: false, isHttps: true }));
 
-  it("allows scripts only from this origin or with the per-request nonce", () => {
-    expect(policy.get("script-src")).toEqual(["'self'", `'nonce-${nonce}'`]);
+  it("allows scripts only from this origin, Turnstile, or with the per-request nonce", () => {
+    expect(policy.get("script-src")).toEqual(["'self'", `'nonce-${nonce}'`, "https://challenges.cloudflare.com"]);
   });
 
   it("can't be framed, and locks down base, objects and frames", () => {
     expect(policy.get("frame-ancestors")).toEqual(["'none'"]);
     expect(policy.get("base-uri")).toEqual(["'none'"]);
     expect(policy.get("object-src")).toEqual(["'none'"]);
-    expect(policy.get("frame-src")).toEqual(["'none'"]);
+    expect(policy.get("frame-src")).toEqual(["https://challenges.cloudflare.com"]);
   });
 
   it("lets forms post here and redirect to Stripe Checkout only", () => {

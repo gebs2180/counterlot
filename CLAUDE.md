@@ -11,6 +11,20 @@ A small full-stack web app that runs on Cloudflare Workers: server-rendered Reac
 a D1 (SQLite) database and Stripe Checkout in test mode. It started as a copy of `gebs2180/app-template`.
 Plans and decisions live in `gebs2180/autonomy`.
 
+## Landing page phase
+
+The app is only a landing page and waitlist that tests demand. Production, ads and outreach wait for Zach (Gate 0).
+
+- `/` (`app/routes/home.tsx`) is the landing page. The waitlist is saved by `app/lib/waitlist.server.ts`: honeypot,
+  validation, D1 rate limits and, when configured, Cloudflare Turnstile.
+- Page views: `workers/handler.ts` counts them by UTC day and `utm_source` (`ads`, `direct-note`, `none`, `other`),
+  without cookies. No third-party analytics.
+- `/admin` and `/admin/waitlist.csv`: signed in, confirmed address listed in the `ADMIN_EMAILS` secret
+  (`requireAdmin` in every loader and action). The account comes from `npm run admin:create` (Zach).
+- Switched off, not deleted: `PUBLIC_SIGNUP` and `CHECKOUT_ENABLED` in `wrangler.jsonc`. The MVP sets them to
+  `"true"`. Tests run with both on (`vitest.config.ts`).
+- The privacy note on the home page promises what the code stores. Change them together.
+
 ## Stack
 
 | Layer    | Choice                                                                                            |
@@ -38,6 +52,7 @@ On Windows use `npm.cmd` (and `npx.cmd`) from PowerShell.
 | `npm run setup`                                      | Once per clone: create `.dev.vars` with a generated auth secret, migrate local D1 |
 | `npm run dev`                                        | Dev server on http://localhost:5173 (port is fixed: it is `APP_URL`)              |
 | `npm run db:seed`                                    | Local demo account (prints its password) and sample notes                         |
+| `npm run admin:create -- --env preview`              | Zach: create or reset the owner account (also `--env production`, `--local`)      |
 | `npm run typecheck`                                  | Generate types (Wrangler + React Router), then `tsc -b`                           |
 | `npm run lint` / `npm run format`                    | ESLint (type-aware) + Prettier check / Prettier write                             |
 | `npm test`                                           | All tests (`npx vitest run --project workers` or `--project node` for one)        |
