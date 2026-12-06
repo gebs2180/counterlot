@@ -93,7 +93,7 @@
         "PUBLIC_SIGNUP": "false",
         "CHECKOUT_ENABLED": "false",
         // The Turnstile widget's site key (public, not a secret). Empty only when TURNSTILE_SECRET_KEY is empty too.
-        "TURNSTILE_SITE_KEY": "",
+        "TURNSTILE_SITE_KEY": "0x4AAAAAAGiNhZQIuHK6bI7e",
       },
       "secrets": {
         "required": [
@@ -111,7 +111,7 @@
           "binding": "DB",
           "database_name": "counterlot-preview",
           // From `npx wrangler d1 create counterlot-preview`.
-          "database_id": "REPLACE_WITH_PREVIEW_DATABASE_ID",
+          "database_id": "dcedb67c-5dea-48a7-94f0-24de75a2a91d",
           "migrations_dir": "migrations",
         },
       ],
