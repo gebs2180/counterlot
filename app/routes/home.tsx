@@ -6,7 +6,7 @@ import { Turnstile } from "~/components/turnstile";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
-import { Field, FieldDescription, FieldGroup, FieldLabel } from "~/components/ui/field";
+import { Field, FieldGroup, FieldLabel } from "~/components/ui/field";
 import { Input } from "~/components/ui/input";
 import { getApp } from "~/lib/app-context.server";
 import { site } from "~/lib/site";
@@ -100,7 +100,7 @@ export default function Home({ loaderData, actionData }: Route.ComponentProps) {
         <h2 id="price-heading" className="text-xl font-semibold">
           Planned price
         </h2>
-        <p className="text-2xl font-semibold">$19 a month for your shop</p>
+        <p className="text-2xl font-semibold">$9.99 a month for your shop</p>
         <p className="max-w-xl text-muted-foreground">
           Your first drawing is free. Customers never pay to enter, and there is nothing to pay today.
         </p>
@@ -125,8 +125,8 @@ export default function Home({ loaderData, actionData }: Route.ComponentProps) {
         </h2>
         <div className="flex flex-col gap-3 text-sm text-muted-foreground">
           <p>
-            <strong className="font-semibold text-foreground">What we store:</strong> your shop email, anything else you
-            type into the form, the date, and whether you came from an ad, a note from us or somewhere else.
+            <strong className="font-semibold text-foreground">What we store:</strong> your shop email, your shop name
+            and city if you add them, the date, and whether you came from an ad, a note from us or somewhere else.
           </p>
           <p>
             <strong className="font-semibold text-foreground">Why:</strong> to decide whether to build {site.name}, and
@@ -201,19 +201,6 @@ function WaitlistForm({ loaderData, actionData }: Pick<Route.ComponentProps, "lo
             maxLength={WAITLIST_LIMITS.city}
             defaultValue={failed?.values.city}
           />
-        </Field>
-        <Field>
-          <FieldLabel htmlFor="lastRelease">How did you sell your last hot release? (optional)</FieldLabel>
-          <textarea
-            id="lastRelease"
-            name="lastRelease"
-            rows={4}
-            maxLength={WAITLIST_LIMITS.lastRelease}
-            defaultValue={failed?.values.lastRelease}
-            aria-describedby="lastRelease-hint"
-            className="w-full rounded-md border border-input bg-transparent px-2.5 py-2 text-base shadow-xs outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring md:text-sm dark:bg-input/30"
-          />
-          <FieldDescription id="lastRelease-hint">A line, a raffle, a limit per person, anything.</FieldDescription>
         </Field>
       </FieldGroup>
       {loaderData.turnstileSiteKey ? <Turnstile siteKey={loaderData.turnstileSiteKey} attempt={actionData} /> : null}

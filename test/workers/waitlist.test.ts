@@ -42,14 +42,12 @@ describe("joining the waitlist", () => {
       email: "  Owner@Shop.Test ",
       shopName: " Corner Cards ",
       city: "",
-      lastRelease: "A line\r\nout the door",
       utmSource: "ads",
     });
     expect(result).toEqual({ joined: true });
     expect(await rowFor("owner@shop.test")).toMatchObject({
       shopName: "Corner Cards",
       city: null,
-      lastRelease: "A line\nout the door",
       utmSource: "ads",
     });
   });
@@ -70,7 +68,7 @@ describe("joining the waitlist", () => {
   it("explains bad input and gives the typed values back", async () => {
     const result = await join({ email: "not-an-address", city: "Springfield" });
     expect(result).toMatchObject({ joined: false, status: 400, values: { city: "Springfield" } });
-    const long = await join({ email: "long@shop.test", lastRelease: "x".repeat(2001) });
+    const long = await join({ email: "long@shop.test", shopName: "x".repeat(121) });
     expect(long).toMatchObject({ joined: false, status: 400 });
     expect(await rowFor("long@shop.test")).toBeUndefined();
   });

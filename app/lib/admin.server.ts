@@ -53,15 +53,8 @@ function csvCell(value: string): string {
 
 export function waitlistCsv(rows: Awaited<ReturnType<typeof listWaitlist>>): string {
   const lines = [
-    ["joined_at_utc", "email", "shop_name", "city", "last_release", "source"],
-    ...rows.map((row) => [
-      row.createdAt.toISOString(),
-      row.email,
-      row.shopName ?? "",
-      row.city ?? "",
-      row.lastRelease ?? "",
-      row.utmSource,
-    ]),
+    ["joined_at_utc", "email", "shop_name", "city", "source"],
+    ...rows.map((row) => [row.createdAt.toISOString(), row.email, row.shopName ?? "", row.city ?? "", row.utmSource]),
   ];
   // The byte order mark makes Excel read the file as UTF-8.
   return `\uFEFF${lines.map((cells) => cells.map(csvCell).join(",")).join("\r\n")}\r\n`;

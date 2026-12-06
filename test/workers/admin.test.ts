@@ -79,7 +79,6 @@ describe("admin access", () => {
       email: "a@b.test",
       shopName: value,
       city: null,
-      lastRelease: null,
       utmSource: "ads",
       createdAt: new Date(0),
     };
@@ -114,5 +113,9 @@ describe("the account scripts/create-admin.ts makes", () => {
 describe("the CSV file", () => {
   it("starts with a byte order mark, for Excel", () => {
     expect(waitlistCsv([]).codePointAt(0)).toBe(0xfeff);
+  });
+
+  it("has one column per stored field, and no question column", () => {
+    expect(waitlistCsv([]).trim()).toBe('"joined_at_utc","email","shop_name","city","source"');
   });
 });

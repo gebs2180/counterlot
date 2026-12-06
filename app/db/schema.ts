@@ -116,7 +116,6 @@ export const waitlist = sqliteTable("waitlist", {
   email: text("email").notNull().unique(),
   shopName: text("shop_name"),
   city: text("city"),
-  lastRelease: text("last_release"),
   /** One of TRAFFIC_SOURCES (app/lib/traffic.ts). */
   utmSource: text("utm_source").notNull(),
   createdAt: integer("created_at", { mode: "timestamp_ms" })
