@@ -35,7 +35,6 @@ const WaitlistInput = z.object({
     .pipe(z.email("Enter your shop's email address, like you@yourshop.com.")),
   shopName: optionalText(WAITLIST_LIMITS.shopName, "Keep the shop name under 120 characters."),
   city: optionalText(WAITLIST_LIMITS.city, "Keep the city under 80 characters."),
-  lastRelease: optionalText(WAITLIST_LIMITS.lastRelease, "Keep your answer under 2,000 characters."),
 });
 
 export type WaitlistValues = Record<keyof z.input<typeof WaitlistInput>, string>;
@@ -53,7 +52,6 @@ export async function joinWaitlist(app: AppContext, request: Request, form: Form
     email: formText(form, "email"),
     shopName: formText(form, "shopName"),
     city: formText(form, "city"),
-    lastRelease: formText(form, "lastRelease").replaceAll("\r\n", "\n"),
   };
   const refuse = (status: number, error: string): JoinResult => ({ joined: false, status, error, values });
 

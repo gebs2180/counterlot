@@ -120,7 +120,6 @@ export default function Admin({ loaderData }: Route.ComponentProps) {
                       .filter(Boolean)
                       .join(" · ")}
                   </p>
-                  {row.lastRelease ? <p className="break-words whitespace-pre-wrap">{row.lastRelease}</p> : null}
                 </div>
                 <Form
                   method="post"

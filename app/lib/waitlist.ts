@@ -3,7 +3,7 @@
 /** Where deletion requests go. The address must receive mail before the page is launched. */
 export const PRIVACY_EMAIL = "privacy@autoshed.app";
 
-export const WAITLIST_LIMITS = { email: 254, shopName: 120, city: 80, lastRelease: 2000 } as const;
+export const WAITLIST_LIMITS = { email: 254, shopName: 120, city: 80 } as const;
 
 /** Hidden field that people never see. A value in it means a script filled in the form. */
 export const HONEYPOT_FIELD = "hp_check";
