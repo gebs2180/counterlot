@@ -36,6 +36,7 @@ async function drawnDrawing(daysAgo: number, now = Date.now()) {
     ...[0, 1, 2].map((i) => ({
       drawingId: row.id,
       email: `p${i}-${row.slug}@example.test`,
+      normalizedEmail: `p${i}-${row.slug}@example.test`,
       name: `Person ${i}`,
       state: "OH",
       confirmTokenHash: "a".repeat(64),
@@ -70,7 +71,14 @@ describe("retention", () => {
     const after = await rowsOf(row.id);
     expect(after).toHaveLength(3);
     for (const r of after) {
-      expect(r).toMatchObject({ email: null, name: null, state: null, confirmTokenHash: null, pickupCodeHash: null });
+      expect(r).toMatchObject({
+        email: null,
+        normalizedEmail: null,
+        name: null,
+        state: null,
+        confirmTokenHash: null,
+        pickupCodeHash: null,
+      });
       expect(r.confirmedAt).toBeInstanceOf(Date);
     }
     expect(after.filter((r) => r.winStatus === "won")).toHaveLength(1);

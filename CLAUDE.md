@@ -25,7 +25,8 @@ and outreach wait for Zach.
 - Drawings: `app/lib/drawings.server.ts` (save, draw, pickup emails, release, counter, CSV). Rules lock once the
   drawing opens. NY, FL and RI are always excluded (`ALWAYS_EXCLUDED` in `app/lib/states.ts`); minimum age 18.
 - Entry: `/d/<slug>` through `app/lib/entries.server.ts` (honeypot, age gate, state, rate limits, Turnstile, one row
-  per email, emailed confirmation by POST). The date of birth is never stored; under 13, nothing is.
+  per inbox, emailed confirmation by POST). One inbox: `normalizeEmail` (`app/lib/email-identity.ts`) lowercases,
+  drops `+tags`, and for Gmail drops dots and folds googlemail.com; the key is unique per drawing. The date of birth is never stored; under 13, nothing is.
 - No payment, deposit, purchase or bonus entry: the `entry` table has no column for one, and
   `test/workers/drawing-rules.test.ts` pins its columns and bans the words "raffle" and "lottery" in code and copy.
 - The draw: `app/lib/draw.ts`. The SHA-256 of the seed is public from creation; the seed is revealed at the draw,

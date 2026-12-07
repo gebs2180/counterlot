@@ -16,6 +16,7 @@ import { sha256Hex } from "./draw";
 import { confirmEntryEmail } from "./drawing-emails";
 import { CONFIRM_LINK_HOURS, COPPA_AGE, DRAWING_LIMITS, drawingPhase, MIN_AGE } from "./drawings";
 import type { Mailer } from "./email.server";
+import { normalizeEmail } from "./email-identity";
 import { formText } from "./forms";
 import { log, serializeError } from "./log.server";
 import { clientKey, deleteOldAttempts, takeAttempt } from "./rate-limit.server";
@@ -97,6 +98,8 @@ export async function submitEntry(
   const parsed = EntryInput.safeParse(values);
   if (!parsed.success) return refuse(400, parsed.error.issues[0]?.message ?? "Check the form and try again.");
   const { email, name, state } = parsed.data;
+  // One entry per inbox: "Ann+x@gmail.com" and "a.nn@googlemail.com" are the same entrant. Mail goes to `email`.
+  const inbox = normalizeEmail(email);
   if (!isEligibleState(state, row.excludedStates)) {
     return refuse(403, `Sorry, this drawing isn't open to residents of ${US_STATES[state]}.`);
   }
@@ -121,7 +124,7 @@ export async function submitEntry(
   }
 
   // After the spam check, so failed bot tries can't use up someone else's address.
-  const addressKey = `entry-address:${await sha256Hex(`${config.authSecret}:${row.id}:${email}`)}`;
+  const addressKey = `entry-address:${await sha256Hex(`${config.authSecret}:${row.id}:${inbox}`)}`;
   if (!(await takeAttempt(db, { key: addressKey, max: ENTRY_LIMITS.perAddressPerHour, windowMs: HOUR_MS, now }))) {
     log.warn("entry.rate_limited", { scope: "address" });
     return refuse(429, busy);
@@ -138,12 +141,17 @@ export async function submitEntry(
   ).join("");
   const expiresAt = new Date(Math.min(now + CONFIRM_LINK_HOURS * HOUR_MS, row.closesAt.getTime()));
   const fields = { name, state, confirmTokenHash: await sha256Hex(token), confirmTokenExpiresAt: expiresAt };
-  // One row per address. A second try before confirming replaces the details and sends a new link; after
-  // confirming, nothing changes and nothing is sent, and the answer looks the same.
+  // One row per inbox (exact repeats and other spellings alike). A second try before confirming replaces the details
+  // and sends a new link to the spelling just typed; the row keeps the first spelling. After confirming, nothing
+  // changes and nothing is sent, and the answer looks the same.
   const written = await db
     .insert(entry)
-    .values({ drawingId: row.id, email, ...fields, createdAt: new Date(now) })
-    .onConflictDoUpdate({ target: [entry.drawingId, entry.email], set: fields, setWhere: isNull(entry.confirmedAt) })
+    .values({ drawingId: row.id, email, normalizedEmail: inbox, ...fields, createdAt: new Date(now) })
+    .onConflictDoUpdate({
+      target: [entry.drawingId, entry.normalizedEmail],
+      set: fields,
+      setWhere: isNull(entry.confirmedAt),
+    })
     .returning({ id: entry.id });
   if (written.length === 0) {
     log.info("entry.already_confirmed");

@@ -138,7 +138,8 @@ export default function DrawingPage({ loaderData, actionData }: Route.ComponentP
             <p className="text-muted-foreground">Entries are closed.</p>
           ) : actionData?.entered ? (
             <FormAlert tone="success" title="Check your email">
-              Open the link we sent you to confirm your entry. It counts only once confirmed, before entries close.
+              You&apos;re not entered yet. Open the link we emailed you, then press the &ldquo;Confirm my entry&rdquo;
+              button on the page that opens. Your entry counts only after you press it, before entries close.
             </FormAlert>
           ) : (
             <EntryForm loaderData={loaderData} actionData={actionData} />

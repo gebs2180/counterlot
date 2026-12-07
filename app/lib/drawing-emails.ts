@@ -44,8 +44,9 @@ export function confirmEntryEmail(input: {
   return render(`Confirm your entry: ${input.productName}`, {
     heading: "Confirm your entry",
     paragraphs: [
-      `You asked to enter the release drawing for ${input.productName} at ${input.shopName}. Your entry counts only after you confirm it.`,
-      `Confirm before entries close (${input.closesAt}). The link works for 24 hours.`,
+      `You asked to enter the release drawing for ${input.productName} at ${input.shopName}. You're not entered yet.`,
+      `Open the link below, then press the "Confirm my entry" button on the page that opens. Your entry counts only after you press that button.`,
+      `Do it before entries close (${input.closesAt}). The link works for 24 hours.`,
     ],
     action: { label: "Confirm my entry", url: input.url },
     footer: `If you didn't ask to enter, ignore this email and nothing happens. ${site.name} runs this drawing for ${input.shopName}. Entry is free.`,
