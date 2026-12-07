@@ -27,16 +27,16 @@ import { normalizeExcluded } from "./states";
 import { formatInZone, parseLocalTime } from "./zoned-time";
 
 /** D1 allows 100 bound parameters per statement. */
-const PARAMS_PER_STATEMENT = 90;
+export const PARAMS_PER_STATEMENT = 90;
 
-function chunks<T>(items: readonly T[], size: number): T[][] {
+export function chunks<T>(items: readonly T[], size: number): T[][] {
   const result: T[][] = [];
   for (let i = 0; i < items.length; i += size) result.push(items.slice(i, i + size));
   return result;
 }
 
 /** Runs these writes as one D1 batch (one transaction). */
-async function runBatch(db: Database, queries: BatchItem<"sqlite">[]): Promise<void> {
+export async function runBatch(db: Database, queries: BatchItem<"sqlite">[]): Promise<void> {
   const [first, ...rest] = queries;
   if (first) await db.batch([first, ...rest]);
 }

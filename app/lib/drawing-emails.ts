@@ -121,3 +121,23 @@ export function drawDoneEmail(input: {
     footer: `The draw record is public on the drawing's results page.`,
   });
 }
+
+/** To a counted entrant who wasn't drawn: the outcome, and their place on the backup list. */
+export function notDrawnEmail(input: {
+  shopName: string;
+  productName: string;
+  backupPosition: number;
+  entryId: string;
+  resultsUrl: string;
+}): EmailContent {
+  return render(`Drawing results: ${input.productName} at ${input.shopName}`, {
+    heading: "You weren't picked this time",
+    paragraphs: [
+      `Thanks for entering the release drawing for ${input.productName} at ${input.shopName}. You weren't picked this time.`,
+      `You're #${input.backupPosition} on the backup list. If a winner doesn't pick up in time, the shop offers it to the next person on the list, and we'll email you if it's your turn.`,
+      `Your entry number is ${input.entryId}. You can check the draw on its results page.`,
+    ],
+    action: { label: "See the draw results", url: input.resultsUrl },
+    footer: `${site.name} runs this drawing for ${input.shopName}. You don't need to do anything.`,
+  });
+}

@@ -253,6 +253,8 @@ export const entry = sqliteTable(
     /** When the pickup code email was sent. Null means it still needs sending. */
     notifiedAt: integer("notified_at", { mode: "timestamp_ms" }),
     pickedUpAt: integer("picked_up_at", { mode: "timestamp_ms" }),
+    /** When an entrant who wasn't drawn was emailed the outcome and their place on the backup list. */
+    outcomeEmailedAt: integer("outcome_emailed_at", { mode: "timestamp_ms" }),
     ...timestamps,
   },
   (table) => [

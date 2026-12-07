@@ -7,7 +7,7 @@ import { getTableColumns } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 
 import { drawing, entry } from "~/db/schema";
-import { MIN_AGE, PER_WINNER_LIMIT, PRICE_NOTE } from "~/lib/drawings";
+import { MIN_AGE, PER_WINNER_LIMIT, PRICE_NOTE, RULES_VERSION } from "~/lib/drawings";
 import { officialRules } from "~/lib/rules";
 import { ALWAYS_EXCLUDED, isEligibleState } from "~/lib/states";
 
@@ -35,6 +35,7 @@ describe("free entry, enforced by the data model", () => {
         "pickupDeadline",
         "notifiedAt",
         "pickedUpAt",
+        "outcomeEmailedAt",
         "createdAt",
         "updatedAt",
       ].sort(),
@@ -105,5 +106,40 @@ describe("wording", () => {
     ]) {
       expect(text).toContain(part);
     }
+  });
+});
+
+describe("rules versions", () => {
+  const drawingWith = (rulesVersion: number) => ({
+    productName: "Booster box",
+    quantity: 3,
+    opensAt: new Date("2026-12-10T15:00:00Z"),
+    closesAt: new Date("2026-12-12T15:00:00Z"),
+    pickupStartsAt: new Date("2026-12-13T15:00:00Z"),
+    pickupEndsAt: new Date("2026-12-20T15:00:00Z"),
+    excludedStates: "FL,NY,RI",
+    sponsorName: "Corner Cards",
+    sponsorAddress: "1 Main St, Columbus, OH",
+    sponsorEmail: "owner@corner.test",
+    timeZone: "America/New_York",
+    seedHash: "ab".repeat(32),
+    rulesVersion,
+  });
+  const urls = { entry: "https://x.test/d/s", results: "https://x.test/d/s/results", privacy: "https://x.test/#p" };
+  const textOf = (rulesVersion: number) =>
+    officialRules(drawingWith(rulesVersion), urls)
+      .sections.flatMap((s) => s.paragraphs)
+      .join("\n");
+
+  it("keeps version 1's words for drawings that opened under them", () => {
+    expect(textOf(1)).toContain("the sponsor starts a random draw");
+    expect(textOf(1)).toContain("Entrants who don't win get no email");
+  });
+
+  it("promises the automatic draw and the backup-list email from version 2, which new drawings get", () => {
+    expect(RULES_VERSION).toBe(2);
+    expect(textOf(2)).toContain("It runs by itself within minutes of the close");
+    expect(textOf(2)).toContain("their place on the backup list");
+    expect(textOf(2)).not.toContain("get no email");
   });
 });

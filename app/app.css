@@ -127,6 +127,23 @@
   }
 }
 
+/*
+ * Paper is white whatever the screen's color scheme: print with the light palette's text and surfaces (the values
+ * repeat :root above), letter size, half-inch margins. Used by the counter sign (/shop/drawings/<id>/sign).
+ */
+@media print {
+  :root {
+    --background: oklch(0.985 0.004 85);
+    --foreground: oklch(0.21 0.012 85);
+    --muted-foreground: oklch(0.45 0.012 85);
+    --border: oklch(0.89 0.008 85);
+  }
+  @page {
+    size: letter;
+    margin: 0.5in;
+  }
+}
+
 @layer base {
   * {
     @apply border-border outline-ring;

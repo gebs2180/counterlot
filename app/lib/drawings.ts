@@ -17,7 +17,9 @@ export const RETENTION_DAYS = 30;
 export const CONFIRM_LINK_HOURS = 24;
 
 /** The official rules text version new drawings use (app/lib/rules.ts). */
-export const RULES_VERSION = 1;
+export const RULES_VERSION = 2;
+/** The first official-rules version that promises the automatic draw and outcome emails (app/lib/rules.ts). */
+export const AUTOMATIC_RULES_VERSION = 2;
 /** The platform terms shops accept (app/routes/terms.tsx). */
 export const TERMS_VERSION = "2026-12-06";
 

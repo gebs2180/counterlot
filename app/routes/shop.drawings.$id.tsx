@@ -11,7 +11,7 @@ import { TextLink } from "~/components/text-link";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { getApp } from "~/lib/app-context.server";
-import { drawingPhase, PHASE_LABEL } from "~/lib/drawings";
+import { AUTOMATIC_RULES_VERSION, drawingPhase, PHASE_LABEL } from "~/lib/drawings";
 import {
   deleteDrawing,
   entryCounts,
@@ -58,6 +58,8 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
       timeZone: row.timeZone,
       purged: row.purgedAt !== null,
       entryCount: row.entryCount,
+      // Drawn by the 5-minute cron at close unless the shop draws first (app/lib/jobs.server.ts).
+      drawsItself: row.rulesVersion >= AUTOMATIC_RULES_VERSION,
     },
     publicUrl: `${config.appUrl}/d/${row.slug}`,
     phase,
@@ -182,6 +184,10 @@ export default function ShopDrawing({ loaderData, actionData }: Route.ComponentP
         <p className="text-sm break-all">
           Public page: <TextLink to={`/d/${drawing.slug}`}>{publicUrl}</TextLink>
         </p>
+        <p className="text-sm">
+          <TextLink to={`/shop/drawings/${drawing.id}/sign`}>Print a counter sign</TextLink> with a QR code for the
+          public page.
+        </p>
       </header>
 
       {message}
@@ -222,6 +228,9 @@ export default function ShopDrawing({ loaderData, actionData }: Route.ComponentP
           <p className="text-sm text-muted-foreground">
             This picks {drawing.quantity} winners at random, publishes the seed and emails each winner a pickup code. It
             can only happen once.
+            {drawing.drawsItself
+              ? " If you don't press Draw, it runs by itself within 5 minutes of the close and we email you."
+              : ""}
           </p>
           <Form
             method="post"
