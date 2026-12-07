@@ -1,9 +1,9 @@
 # Outreach list: independent card and hobby shops, Columbus, Ohio
 
-Built 2026-12-06 for the direct notes in [demand-test-plan.md](demand-test-plan.md), section 3. Public business
+Built 2026-12-06 for the outreach in [demand-test-plan.md](demand-test-plan.md). Public business
 listings only: each shop's own website, plus two card-shop directories
 ([The Card Shop Finder](https://thecardshopfinder.com/oh/columbus/) and [OhioTCG](https://www.ohiotcg.com/shops)) and a
-web search for the rest. Nothing has been sent. Zach approves the list and the note text first.
+web search for the rest. Nothing has been sent. Zach approves the list, the note text and who sends before any note goes out.
 
 **What's recorded:** shop name, address as listed, website, the public business contact route (a shop email, a contact
 form or the shop phone) and one line on why the shop is on the list. **What isn't:** owners' or staff names, personal
