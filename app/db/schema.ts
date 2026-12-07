@@ -9,7 +9,7 @@
  * Portability: keep defaults in TypeScript (`$defaultFn`) rather than SQLite-only SQL, so moving to Postgres later
  * only means switching the column builders (sqlite-core -> pg-core) and regenerating migrations.
  */
-import { index, integer, primaryKey, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import { index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
 import { user } from "./auth-schema";
 
@@ -133,6 +133,127 @@ export const pageView = sqliteTable(
     views: integer("views").notNull(),
   },
   (table) => [primaryKey({ columns: [table.day, table.utmSource] })],
+);
+
+/**
+ * A card shop that runs drawings. Invite only: created by `npm run shop:create` (Zach), one per user account.
+ * The shop is the sponsor of its drawings; Counterlot administers them.
+ */
+export const shop = sqliteTable("shop", {
+  id: text("id")
+    .primaryKey()
+    .$defaultFn(() => crypto.randomUUID()),
+  userId: text("user_id")
+    .notNull()
+    .unique()
+    .references(() => user.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  city: text("city").notNull(),
+  /** Two-letter US state code. */
+  state: text("state").notNull(),
+  pickupAddress: text("pickup_address").notNull(),
+  contactEmail: text("contact_email").notNull(),
+  /** IANA time zone the shop types its times in, e.g. "America/New_York". */
+  timeZone: text("time_zone").notNull(),
+  /** When the shop accepted the platform terms, and which version. No drawings before that. */
+  termsAcceptedAt: integer("terms_accepted_at", { mode: "timestamp_ms" }),
+  termsVersion: text("terms_version"),
+  ...timestamps,
+});
+
+/**
+ * A release drawing. What it doesn't have matters as much as what it has: no price, fee, deposit, purchase or
+ * loyalty requirement, and no entry weights. Winners pay the shop's normal posted price at pickup, and each entry
+ * counts once (test/workers/drawing-rules.test.ts keeps it that way).
+ *
+ * The rules (everything but the draw columns) are frozen once `opensAt` passes. The sponsor columns copy the shop's
+ * profile when the drawing is saved, so a later profile change can't change published rules.
+ */
+export const drawing = sqliteTable(
+  "drawing",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    shopId: text("shop_id")
+      .notNull()
+      .references(() => shop.id, { onDelete: "cascade" }),
+    /** Public address: /d/<slug>. */
+    slug: text("slug").notNull().unique(),
+    productName: text("product_name").notNull(),
+    quantity: integer("quantity").notNull(),
+    opensAt: integer("opens_at", { mode: "timestamp_ms" }).notNull(),
+    closesAt: integer("closes_at", { mode: "timestamp_ms" }).notNull(),
+    pickupStartsAt: integer("pickup_starts_at", { mode: "timestamp_ms" }).notNull(),
+    pickupEndsAt: integer("pickup_ends_at", { mode: "timestamp_ms" }).notNull(),
+    /** Sorted state codes, comma-separated. Always includes FL, NY and RI (app/lib/states.ts). */
+    excludedStates: text("excluded_states").notNull(),
+    /** Which version of the official rules text applies (app/lib/rules.ts). */
+    rulesVersion: integer("rules_version").notNull(),
+    sponsorName: text("sponsor_name").notNull(),
+    sponsorAddress: text("sponsor_address").notNull(),
+    sponsorEmail: text("sponsor_email").notNull(),
+    timeZone: text("time_zone").notNull(),
+    /** Secret until the draw: 64 hex characters. */
+    seed: text("seed").notNull(),
+    /** SHA-256 of `seed`, published from the start. */
+    seedHash: text("seed_hash").notNull(),
+    drawnAt: integer("drawn_at", { mode: "timestamp_ms" }),
+    /** Which draw request won the race to draw, so a second click changes nothing. */
+    drawRunId: text("draw_run_id"),
+    /** Confirmed entries at the draw. Kept after entrants' personal data is deleted. */
+    entryCount: integer("entry_count"),
+    /** When entrants' personal data was deleted (app/lib/retention.server.ts). */
+    purgedAt: integer("purged_at", { mode: "timestamp_ms" }),
+    ...timestamps,
+  },
+  (table) => [
+    index("drawing_shop_id_idx").on(table.shopId),
+    index("drawing_pickup_ends_at_idx").on(table.pickupEndsAt),
+  ],
+);
+
+export const WIN_STATUSES = ["won", "picked_up", "released"] as const;
+export type WinStatus = (typeof WIN_STATUSES)[number];
+
+/**
+ * One entry per email address per drawing. It counts only once confirmed through the emailed link, before entries
+ * close. Date of birth is checked but never stored. Email, name and state are personal data: set to null 30 days
+ * after the pickup window ends, leaving the id (published on the results page) and the draw record.
+ */
+export const entry = sqliteTable(
+  "entry",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    drawingId: text("drawing_id")
+      .notNull()
+      .references(() => drawing.id, { onDelete: "cascade" }),
+    /** Lowercased. Null after the personal data is deleted. */
+    email: text("email"),
+    name: text("name"),
+    state: text("state"),
+    /** SHA-256 of the confirmation token; the token itself is only in the email. */
+    confirmTokenHash: text("confirm_token_hash"),
+    confirmTokenExpiresAt: integer("confirm_token_expires_at", { mode: "timestamp_ms" }),
+    confirmedAt: integer("confirmed_at", { mode: "timestamp_ms" }),
+    /** Set for winners, and for alternates once offered a released win. */
+    winStatus: text("win_status", { enum: WIN_STATUSES }),
+    /** SHA-256 of the pickup code; the code itself is only in the email. */
+    pickupCodeHash: text("pickup_code_hash"),
+    pickupDeadline: integer("pickup_deadline", { mode: "timestamp_ms" }),
+    /** When the pickup code email was sent. Null means it still needs sending. */
+    notifiedAt: integer("notified_at", { mode: "timestamp_ms" }),
+    pickedUpAt: integer("picked_up_at", { mode: "timestamp_ms" }),
+    ...timestamps,
+  },
+  (table) => [
+    uniqueIndex("entry_drawing_id_email_idx").on(table.drawingId, table.email),
+    index("entry_drawing_id_confirmed_at_idx").on(table.drawingId, table.confirmedAt),
+    index("entry_confirm_token_hash_idx").on(table.confirmTokenHash),
+    index("entry_drawing_id_pickup_code_hash_idx").on(table.drawingId, table.pickupCodeHash),
+  ],
 );
 
 /** Fixed-window counters for public forms. Keys are keyed hashes, never raw network addresses. */

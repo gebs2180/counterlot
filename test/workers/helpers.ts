@@ -4,10 +4,12 @@ import { eq } from "drizzle-orm";
 import { RouterContextProvider } from "react-router";
 
 import { createDb } from "~/db/client.server";
-import { user } from "~/db/schema";
+import { shop, user } from "~/db/schema";
 import { appContext, type AppContext } from "~/lib/app-context.server";
 import { getAuth } from "~/lib/auth.server";
 import { loadConfig } from "~/lib/config.server";
+import { TERMS_VERSION } from "~/lib/drawings";
+import type { EmailMessage, Mailer } from "~/lib/email.server";
 
 /** Matches APP_URL in wrangler.jsonc, so Better Auth's origin checks pass. */
 export const APP_URL = "http://localhost:5173";
@@ -33,8 +35,12 @@ export function createAppContext(appEnv: Env = env): { context: RouterContextPro
 }
 
 /** Loader/action arguments for a request. */
-export function routeArgs(request: Request, context: RouterContextProvider) {
-  return { request, context, params: {}, url: new URL(request.url), pattern: new URL(request.url).pathname };
+export function routeArgs<P extends Record<string, string> = Record<string, never>>(
+  request: Request,
+  context: RouterContextProvider,
+  params: P = {} as P,
+) {
+  return { request, context, params, url: new URL(request.url), pattern: new URL(request.url).pathname };
 }
 
 export function get(path: string, cookie?: string): Request {
@@ -75,4 +81,49 @@ export async function createSignedInUser(email: string, name = "Test User"): Pro
   const row = await app.db.select({ id: user.id }).from(user).where(eq(user.email, email)).get();
   if (!row) throw new Error("User was not created");
   return { id: row.id, cookie };
+}
+
+/** A signed-in shop account with a profile (as `npm run shop:create` makes), terms accepted unless told otherwise. */
+export async function createShopAccount(
+  email: string,
+  options: { name?: string; acceptedTerms?: boolean } = {},
+): Promise<{ id: string; userId: string; cookie: string }> {
+  const signedIn = await createSignedInUser(email, options.name ?? "Shop Owner");
+  const { app } = createAppContext();
+  const [row] = await app.db
+    .insert(shop)
+    .values({
+      userId: signedIn.id,
+      name: options.name ?? "Corner Cards",
+      city: "Columbus",
+      state: "OH",
+      pickupAddress: "1 Main St",
+      contactEmail: email,
+      timeZone: "America/New_York",
+      ...(options.acceptedTerms === false ? {} : { termsAcceptedAt: new Date(), termsVersion: TERMS_VERSION }),
+    })
+    .returning({ id: shop.id });
+  if (!row) throw new Error("Shop was not created");
+  return { id: row.id, userId: signedIn.id, cookie: signedIn.cookie };
+}
+
+/** A mailer that keeps what it was asked to send. */
+export function recordingMailer(options: { fail?: boolean } = {}): {
+  mailer: Mailer;
+  sent: Omit<EmailMessage, "idempotencyKey">[];
+} {
+  const sent: Omit<EmailMessage, "idempotencyKey">[] = [];
+  const mailer: Mailer = {
+    send(message) {
+      if (options.fail) return Promise.reject(new Error("mail is down"));
+      sent.push(message);
+      return Promise.resolve();
+    },
+    sendBatch(messages) {
+      if (options.fail) return Promise.reject(new Error("mail is down"));
+      sent.push(...messages);
+      return Promise.resolve();
+    },
+  };
+  return { mailer, sent };
 }

@@ -19,7 +19,12 @@ export interface EmailMessage {
 
 export interface Mailer {
   send(message: EmailMessage): Promise<void>;
+  /** Up to BATCH_LIMIT messages in one call: all are accepted or none. */
+  sendBatch(messages: readonly Omit<EmailMessage, "idempotencyKey">[], idempotencyKey?: string): Promise<void>;
 }
+
+/** Resend's batch endpoint takes at most 100 emails per call. */
+export const BATCH_LIMIT = 100;
 
 export class EmailSendError extends Error {
   override name = "EmailSendError";
@@ -32,6 +37,7 @@ export class EmailSendError extends Error {
 }
 
 const RESEND_ENDPOINT = "https://api.resend.com/emails";
+const RESEND_BATCH_ENDPOINT = "https://api.resend.com/emails/batch";
 
 export function createResendMailer(options: {
   apiKey: string;
@@ -40,49 +46,63 @@ export function createResendMailer(options: {
   fetch?: typeof fetch;
 }): Mailer {
   const doFetch = options.fetch ?? fetch;
+  async function post(url: string, body: unknown, idempotencyKey: string | undefined): Promise<Response> {
+    const headers: Record<string, string> = {
+      Authorization: `Bearer ${options.apiKey}`,
+      "Content-Type": "application/json",
+      // Resend rejects requests without a User-Agent (403).
+      "User-Agent": options.userAgent,
+    };
+    if (idempotencyKey) headers["Idempotency-Key"] = idempotencyKey;
+    const response = await doFetch(url, {
+      method: "POST",
+      headers,
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!response.ok) {
+      // The body explains the failure (bad sender domain, rate limit...). It never echoes the API key.
+      const detail = (await response.text()).slice(0, 500);
+      throw new EmailSendError(`Resend responded ${response.status}: ${detail}`, response.status);
+    }
+    return response;
+  }
+  const payload = (message: Omit<EmailMessage, "idempotencyKey">) => ({
+    from: options.from,
+    to: [message.to],
+    subject: message.subject,
+    text: message.text,
+    html: message.html,
+  });
   return {
     async send(message) {
-      const headers: Record<string, string> = {
-        Authorization: `Bearer ${options.apiKey}`,
-        "Content-Type": "application/json",
-        // Resend rejects requests without a User-Agent (403).
-        "User-Agent": options.userAgent,
-      };
-      if (message.idempotencyKey) headers["Idempotency-Key"] = message.idempotencyKey;
-
-      const response = await doFetch(RESEND_ENDPOINT, {
-        method: "POST",
-        headers,
-        body: JSON.stringify({
-          from: options.from,
-          to: [message.to],
-          subject: message.subject,
-          text: message.text,
-          html: message.html,
-        }),
-        signal: AbortSignal.timeout(10_000),
-      });
-      if (!response.ok) {
-        // The body explains the failure (bad sender domain, rate limit...). It never echoes the API key.
-        const detail = (await response.text()).slice(0, 500);
-        throw new EmailSendError(`Resend responded ${response.status}: ${detail}`, response.status);
-      }
+      const response = await post(RESEND_ENDPOINT, payload(message), message.idempotencyKey);
       const result = await response.json<{ id?: string }>();
       log.info("email.sent", { provider: "resend", emailId: result.id, subject: message.subject });
+    },
+    async sendBatch(messages, idempotencyKey) {
+      if (messages.length === 0) return;
+      if (messages.length > BATCH_LIMIT) throw new Error(`At most ${BATCH_LIMIT} emails per batch`);
+      await post(RESEND_BATCH_ENDPOINT, messages.map(payload), idempotencyKey);
+      log.info("email.sent_batch", { provider: "resend", count: messages.length });
     },
   };
 }
 
 export function createConsoleMailer(): Mailer {
+  const send = (message: Omit<EmailMessage, "idempotencyKey">) => {
+    log.info("email.console", {
+      note: "RESEND_API_KEY is not set, so this email was logged instead of sent",
+      to: message.to,
+      subject: message.subject,
+      body: message.text,
+    });
+    return Promise.resolve();
+  };
   return {
-    send(message) {
-      log.info("email.console", {
-        note: "RESEND_API_KEY is not set, so this email was logged instead of sent",
-        to: message.to,
-        subject: message.subject,
-        body: message.text,
-      });
-      return Promise.resolve();
+    send,
+    async sendBatch(messages) {
+      for (const message of messages) await send(message);
     },
   };
 }

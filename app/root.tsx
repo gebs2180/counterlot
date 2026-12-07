@@ -17,6 +17,7 @@ import { Button } from "~/components/ui/button";
 import { isAdmin } from "~/lib/admin.server";
 import { getApp } from "~/lib/app-context.server";
 import { getOptionalUser } from "~/lib/auth.server";
+import { findShopForUser } from "~/lib/shop.server";
 import { getAuthClient } from "~/lib/auth-client";
 import { site } from "~/lib/site";
 import { cn } from "~/lib/utils";
@@ -32,9 +33,10 @@ export const links: Route.LinksFunction = () => [{ rel: "icon", href: "/favicon.
 
 export async function loader({ request, context }: Route.LoaderArgs) {
   const session = await getOptionalUser(request, context);
-  const { config } = getApp(context);
+  const { config, db } = getApp(context);
+  const isShop = session ? (await findShopForUser(db, session.user.id)) !== undefined : false;
   return {
-    user: session ? { name: session.user.name, isAdmin: isAdmin(config, session.user) } : null,
+    user: session ? { name: session.user.name, isAdmin: isAdmin(config, session.user), isShop } : null,
     publicSignup: config.features.publicSignup,
   };
 }
@@ -63,7 +65,12 @@ export function Layout({ children }: { children: React.ReactNode }) {
           <footer className="border-t border-border">
             <p className="mx-auto flex w-full max-w-5xl flex-wrap justify-between gap-3 px-4 py-6 text-sm text-muted-foreground sm:px-6">
               <span>{site.name}</span>
-              <PrivacyLink />
+              <span className="flex gap-4">
+                <Link to="/terms" className="underline underline-offset-4">
+                  Shop terms
+                </Link>
+                <PrivacyLink />
+              </span>
             </p>
           </footer>
         </div>
@@ -121,11 +128,19 @@ function SiteHeader() {
                   </NavLink>
                 </li>
               ) : null}
-              <li>
-                <NavLink to="/dashboard" className={navLink}>
-                  Dashboard
-                </NavLink>
-              </li>
+              {user.isShop ? (
+                <li>
+                  <NavLink to="/shop" className={navLink}>
+                    Your drawings
+                  </NavLink>
+                </li>
+              ) : (
+                <li>
+                  <NavLink to="/dashboard" className={navLink}>
+                    Dashboard
+                  </NavLink>
+                </li>
+              )}
               <li>
                 <SignOutButton />
               </li>

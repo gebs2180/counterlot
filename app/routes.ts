@@ -6,6 +6,13 @@ import { type RouteConfig, index, route } from "@react-router/dev/routes";
  */
 export default [
   index("routes/home.tsx"),
+  route("terms", "routes/terms.tsx"),
+
+  // Public drawing pages (no sign-in)
+  route("d/:slug", "routes/d.$slug.tsx"),
+  route("d/:slug/confirm", "routes/d.$slug.confirm.tsx"),
+  route("d/:slug/rules", "routes/d.$slug.rules.tsx"),
+  route("d/:slug/results", "routes/d.$slug.results.tsx"),
 
   // Auth pages
   route("sign-up", "routes/sign-up.tsx"),
@@ -17,6 +24,13 @@ export default [
   // Signed-in pages
   route("dashboard", "routes/dashboard.tsx"),
   route("checkout/success", "routes/checkout-success.tsx"),
+
+  // Shop accounts only (requireShop), each shop's own drawings only
+  route("shop", "routes/shop.tsx"),
+  route("shop/drawings/new", "routes/shop.drawings.new.tsx"),
+  route("shop/drawings/:id", "routes/shop.drawings.$id.tsx"),
+  route("shop/drawings/:id/counter", "routes/shop.drawings.$id.counter.tsx"),
+  route("shop/drawings/:id/results.csv", "routes/shop.drawings.$id.results-csv.ts"),
 
   // Owner only (requireAdmin)
   route("admin", "routes/admin.tsx"),
