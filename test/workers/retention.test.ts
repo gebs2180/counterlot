@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 
 import { drawing, entry, shop } from "~/db/schema";
 import { checkDraw } from "~/lib/draw";
-import { DAY_MS, RETENTION_DAYS } from "~/lib/drawings";
+import { DAY_MS, DRAW_GRACE_MS, RETENTION_DAYS } from "~/lib/drawings";
 import { createDrawing, drawResult, releaseWin, runDraw } from "~/lib/drawings.server";
 import { purgeExpiredEntrantData } from "~/lib/retention.server";
 import { normalizeExcluded } from "~/lib/states";
@@ -46,7 +46,7 @@ async function drawnDrawing(daysAgo: number, now = Date.now()) {
   ]);
   const { mailer } = recordingMailer();
   const mail = { db: app.db, secret: app.config.authSecret, appUrl: app.config.appUrl, mailer };
-  await runDraw(mail, row, pickupEndsAt - 3 * DAY_MS + 1);
+  await runDraw(mail, row, pickupEndsAt - 3 * DAY_MS + DRAW_GRACE_MS);
   return { row, mail };
 }
 
@@ -88,8 +88,15 @@ describe("retention", () => {
     expect(purged?.entryCount).toBe(3);
     const again = await drawResult(app.db, purged!);
     expect(again).toEqual(before);
+    expect(again.recorded).toBe(true);
     expect(
-      await checkDraw({ seedHash: row.seedHash, seed: row.seed, entryIds: again.order, publishedOrder: again.order }),
+      await checkDraw({
+        seedHash: row.seedHash,
+        seed: row.seed,
+        entryIds: [...again.order].sort(),
+        publishedOrder: again.order,
+        entryCount: purged?.entryCount,
+      }),
     ).toEqual({ ok: true });
 
     // Nothing more to do on the next run.

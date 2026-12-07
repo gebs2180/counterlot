@@ -13,6 +13,7 @@ import { pickupEmail } from "./drawing-emails";
 import {
   ALTERNATE_PICKUP_DAYS,
   DAY_MS,
+  DRAW_GRACE_MS,
   DRAWING_LIMITS,
   drawingPhase,
   normalizePickupCode,
@@ -242,12 +243,26 @@ export interface DrawResult {
   /** Every counted entry id, winners first, then alternates in order. */
   order: string[];
   winners: number;
+  /**
+   * True when `order` is the order stored at the draw. False only for a drawing drawn before positions were stored:
+   * its order is recomputed from the seed, so checking it against itself would prove nothing.
+   */
+  recorded: boolean;
 }
 
-/** The order, recomputed from the published seed. The same every time: that is the point. */
+/** The draw order stored when the drawing was drawn (entry.drawPosition). Never recomputed for a recorded draw. */
 export async function drawResult(db: Database, row: Drawing): Promise<DrawResult> {
-  const order = await drawOrder(row.seed, await confirmedEntryIds(db, row));
-  return { order, winners: Math.min(row.quantity, order.length) };
+  const stored = await db
+    .select({ id: entry.id })
+    .from(entry)
+    .where(and(eq(entry.drawingId, row.id), isNotNull(entry.drawPosition)))
+    .orderBy(asc(entry.drawPosition));
+  if (stored.length === 0 && (row.entryCount ?? 0) > 0) {
+    const order = await drawOrder(row.seed, await confirmedEntryIds(db, row));
+    return { order, winners: Math.min(row.quantity, order.length), recorded: false };
+  }
+  const order = stored.map(({ id }) => id);
+  return { order, winners: Math.min(row.quantity, order.length), recorded: true };
 }
 
 export type DrawOutcome =
@@ -260,23 +275,63 @@ export interface MailContext {
   mailer: Mailer;
 }
 
-/** Runs the draw once. A second click, or two at once, changes nothing. */
+/** Each position write binds two parameters per entry (CASE and IN) and three more: keep under D1's 100. */
+const POSITIONS_PER_STATEMENT = 45;
+
+/**
+ * Runs the draw once. A second click, or two at once, changes nothing.
+ *
+ * One D1 batch (one transaction) claims the drawing and stores every counted entry's position and the winners. The
+ * claim succeeds only if nobody has drawn yet AND the number of counted entries is still the number this run
+ * shuffled, so an entry confirmed while the draw ran can't leave a stored order that leaves it out. After the claim,
+ * confirmEntry's own condition (not yet drawn) refuses any late confirmation.
+ */
 export async function runDraw(app: MailContext, row: Drawing, now = Date.now()): Promise<DrawOutcome> {
   const phase = drawingPhase(row, now);
   if (phase === "drawn") return { ok: false, error: "This drawing has already been drawn." };
   if (phase !== "closed") return { ok: false, error: "You can draw only after entries close." };
   if (row.purgedAt) return { ok: false, error: "This drawing's entries were deleted." };
+  if (now < row.closesAt.getTime() + DRAW_GRACE_MS) {
+    return { ok: false, error: "Entries closed less than a minute ago. Try again in a minute." };
+  }
 
-  const { order, winners } = await drawResult(app.db, row);
+  const entryIds = await confirmedEntryIds(app.db, row);
+  const order = await drawOrder(row.seed, entryIds);
+  const winners = Math.min(row.quantity, order.length);
   const winnerIds = order.slice(0, winners);
   const runId = crypto.randomUUID();
   const ownRun = sql`(select ${drawing.drawRunId} from ${drawing} where ${drawing.id} = ${row.id}) = ${runId}`;
-  // One transaction: the claim, then the winners, which are only written if this request made the claim.
+  const stillCounted = sql`(select count(*) from ${entry} where ${entry.drawingId} = ${row.id} and ${entry.confirmedAt} is not null and ${entry.confirmedAt} <= ${row.closesAt.getTime()}) = ${order.length}`;
+  const positions = chunks(
+    order.map((id, position) => ({ id, position })),
+    POSITIONS_PER_STATEMENT,
+  ).map((part) =>
+    app.db
+      .update(entry)
+      .set({
+        drawPosition: sql`case ${entry.id} ${sql.join(
+          part.map(({ id, position }) => sql`when ${id} then ${sql.raw(String(position))}`),
+          sql` `,
+        )} end`,
+      })
+      .where(
+        and(
+          eq(entry.drawingId, row.id),
+          inArray(
+            entry.id,
+            part.map(({ id }) => id),
+          ),
+          ownRun,
+        ),
+      ),
+  );
+  // The claim first; every later write runs only if this request made it.
   await app.db.batch([
     app.db
       .update(drawing)
       .set({ drawnAt: new Date(now), drawRunId: runId, entryCount: order.length })
-      .where(and(eq(drawing.id, row.id), isNull(drawing.drawnAt))),
+      .where(and(eq(drawing.id, row.id), isNull(drawing.drawnAt), stillCounted)),
+    ...positions,
     ...chunks(winnerIds, PARAMS_PER_STATEMENT).map((ids) =>
       app.db
         .update(entry)
@@ -284,8 +339,16 @@ export async function runDraw(app: MailContext, row: Drawing, now = Date.now()):
         .where(and(eq(entry.drawingId, row.id), inArray(entry.id, ids), ownRun)),
     ),
   ]);
-  const after = await app.db.select({ drawRunId: drawing.drawRunId }).from(drawing).where(eq(drawing.id, row.id)).get();
-  if (after?.drawRunId !== runId) return { ok: false, error: "This drawing has already been drawn." };
+  const after = await app.db
+    .select({ drawRunId: drawing.drawRunId, drawnAt: drawing.drawnAt })
+    .from(drawing)
+    .where(eq(drawing.id, row.id))
+    .get();
+  if (after?.drawRunId !== runId) {
+    if (after?.drawnAt) return { ok: false, error: "This drawing has already been drawn." };
+    log.warn("drawing.entries_changed", { drawingId: row.id });
+    return { ok: false, error: "Entries changed while the draw ran. Try again in a minute." };
+  }
   log.info("drawing.drawn", { drawingId: row.id, entries: order.length, winners });
 
   const sent = await sendPickupEmails(app, { ...row, drawnAt: new Date(now) }, now);

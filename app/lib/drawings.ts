@@ -35,6 +35,13 @@ export const DRAWING_LIMITS = {
 
 export const DAY_MS = 24 * 60 * 60 * 1000;
 
+/**
+ * The draw waits this long after entries close, so a confirmation that started on a server whose clock runs a little
+ * behind has finished (or been refused) before the entries are counted. runDraw also refuses to claim a drawing whose
+ * count of confirmed entries changed while it ran.
+ */
+export const DRAW_GRACE_MS = 60 * 1000;
+
 export type DrawingPhase = "scheduled" | "open" | "closed" | "drawn";
 
 export function drawingPhase(

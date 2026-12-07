@@ -178,6 +178,15 @@ describe("automatic draw at close", () => {
     expect(await drawnAt(stale.row.id)).toBeNull();
   });
 
+  it("waits until entries have been closed for a minute", async () => {
+    const { row } = await closedDrawing(2, -HOUR);
+    const closes = row.closesAt.getTime();
+    const mailer = () => jobs(recordingMailer().mailer);
+    expect((await drawClosedDrawings(mailer(), closes + 30 * 1000)).drawn).not.toContain(row.id);
+    expect(await drawnAt(row.id)).toBeNull();
+    expect((await drawClosedDrawings(mailer(), closes + 60 * 1000)).drawn).toContain(row.id);
+  });
+
   it("skips a drawing the shop already drew, and draws once when a click and the cron race", async () => {
     const drawnFirst = await closedDrawing(2);
     const { app } = createAppContext();

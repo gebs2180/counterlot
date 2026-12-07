@@ -1,6 +1,7 @@
 /**
- * The public draw record: the hash, the seed, the entry count, the method and every entry number in draw order. No
- * names or addresses. The "Check this draw" button reruns the draw in the visitor's own browser.
+ * The public draw record: the hash, the seed, the entry count, the method and every entry number in the order stored
+ * at the draw. No names or addresses. The "Check this draw" button reruns the shuffle in the visitor's own browser
+ * and compares it with that stored order.
  */
 import { useState } from "react";
 
@@ -22,7 +23,10 @@ export function meta({ loaderData }: Route.MetaArgs) {
 export async function loader({ params, context }: Route.LoaderArgs) {
   const { db } = getApp(context);
   const row = await getDrawingBySlug(db, params.slug);
-  const result = row.drawnAt ? await drawResult(db, row) : null;
+  const drawn = row.drawnAt ? await drawResult(db, row) : null;
+  // The ids to shuffle, in id order: the same set as the stored order, sent separately so the check doesn't feed the
+  // published order back into the shuffle.
+  const result = drawn ? { ...drawn, entryIds: [...drawn.order].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)) } : null;
   return { drawing: publicDrawing(row), text: drawingText(row), result };
 }
 
@@ -38,14 +42,15 @@ export default function Results({ loaderData }: Route.ComponentProps) {
     const outcome = await checkDraw({
       seedHash: drawing.seedHash,
       seed: drawing.seed,
-      entryIds: result.order,
+      entryIds: result.entryIds,
       publishedOrder: result.order,
+      entryCount: drawing.entryCount,
     });
     setCheck(
       outcome.ok
         ? {
             ok: true,
-            message: "Checked in your browser: the seed matches the hash, and rerunning the draw gives this order.",
+            message: `Checked in your browser: the seed matches the hash published first, and shuffling these ${result.order.length} entry numbers with it gives exactly the order recorded at the draw, shown below.`,
           }
         : { ok: false, message: outcome.problem },
     );
@@ -79,7 +84,13 @@ export default function Results({ loaderData }: Route.ComponentProps) {
           <dt className="font-medium">Winners</dt>
           <dd>{result ? result.winners : drawing.quantity}</dd>
         </dl>
-        {result ? (
+        {result && !result.recorded ? (
+          <p className="text-sm text-muted-foreground">
+            This drawing was drawn before Counterlot stored the draw order, so the order below is recomputed from the
+            seed and there is no stored record to check it against.
+          </p>
+        ) : null}
+        {result?.recorded ? (
           <div className="flex flex-col items-start gap-2">
             <Button type="button" variant="outline" onClick={() => void runCheck()} disabled={check === "checking"}>
               {check === "checking" ? "Checking…" : "Check this draw"}

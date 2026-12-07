@@ -245,6 +245,11 @@ export const entry = sqliteTable(
     confirmTokenHash: text("confirm_token_hash"),
     confirmTokenExpiresAt: integer("confirm_token_expires_at", { mode: "timestamp_ms" }),
     confirmedAt: integer("confirmed_at", { mode: "timestamp_ms" }),
+    /**
+     * Place in the draw order (0 = drawn first), written in the same batch that claims the drawing and never changed.
+     * The results page publishes this stored order; its check reruns the shuffle and compares. Null if not counted.
+     */
+    drawPosition: integer("draw_position"),
     /** Set for winners, and for alternates once offered a released win. */
     winStatus: text("win_status", { enum: WIN_STATUSES }),
     /** SHA-256 of the pickup code; the code itself is only in the email. */
@@ -263,6 +268,7 @@ export const entry = sqliteTable(
     index("entry_drawing_id_confirmed_at_idx").on(table.drawingId, table.confirmedAt),
     index("entry_confirm_token_hash_idx").on(table.confirmTokenHash),
     index("entry_drawing_id_pickup_code_hash_idx").on(table.drawingId, table.pickupCodeHash),
+    uniqueIndex("entry_drawing_id_draw_position_idx").on(table.drawingId, table.drawPosition),
   ],
 );
 
