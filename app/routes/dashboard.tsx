@@ -16,6 +16,7 @@ import { formText } from "~/lib/forms";
 import { log, serializeError } from "~/lib/log.server";
 import { createCheckoutSession, listPurchases } from "~/lib/payments.server";
 import { EXAMPLE_PRODUCT, findProduct, formatPrice } from "~/lib/products";
+import { findShopForUser } from "~/lib/shop.server";
 import { site } from "~/lib/site";
 import { createStripe } from "~/lib/stripe.server";
 
@@ -28,6 +29,8 @@ export function meta(_: Route.MetaArgs) {
 export async function loader({ request, context }: Route.LoaderArgs) {
   const { user } = await requireUser(request, context);
   const { db, config } = getApp(context);
+  // Sign-in lands here by default; shops belong on their own page.
+  if (await findShopForUser(db, user.id)) throw redirect("/shop");
   const [notes, purchases] = await Promise.all([
     db
       .select({ id: note.id, body: note.body, createdAt: note.createdAt })

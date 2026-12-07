@@ -67,8 +67,9 @@
   //   "producers": [{ "binding": "JOBS", "queue": "counterlot-jobs-local" }],
   //   "consumers": [{ "queue": "counterlot-jobs-local", "max_batch_size": 10, "max_retries": 3 }],
   // },
-  // Example cron trigger. Add a `scheduled` handler to workers/app.ts when you enable it.
-  // "triggers": { "crons": ["0 3 * * *"] },
+  // Daily at 08:00 UTC: delete entrants' personal data 30 days after a drawing's pickup ends (workers/app.ts).
+  // Repeated in each environment below.
+  "triggers": { "crons": ["0 8 * * *"] },
 
   "env": {
     // -------------------------------------------------------------- preview
@@ -106,6 +107,7 @@
         ],
       },
       "version_metadata": { "binding": "CF_VERSION_METADATA" },
+      "triggers": { "crons": ["0 8 * * *"] },
       "d1_databases": [
         {
           "binding": "DB",
@@ -149,6 +151,7 @@
         ],
       },
       "version_metadata": { "binding": "CF_VERSION_METADATA" },
+      "triggers": { "crons": ["0 8 * * *"] },
       "d1_databases": [
         {
           "binding": "DB",

@@ -11,19 +11,37 @@ A small full-stack web app that runs on Cloudflare Workers: server-rendered Reac
 a D1 (SQLite) database and Stripe Checkout in test mode. It started as a copy of `gebs2180/app-template`.
 Plans and decisions live in `gebs2180/autonomy`.
 
-## Landing page phase
+## Drawings phase (MVP)
 
-The app is only a landing page and waitlist that tests demand. Production, ads and outreach wait for Zach (Gate 0).
+Invited card shops run free release drawings; entrants enter, get drawn and pick up at the counter. Production, ads
+and outreach wait for Zach.
 
-- `/` (`app/routes/home.tsx`) is the landing page. The waitlist is saved by `app/lib/waitlist.server.ts`: honeypot,
-  validation, D1 rate limits and, when configured, Cloudflare Turnstile.
-- Page views: `workers/handler.ts` counts them by UTC day and `utm_source` (`ads`, `direct-note`, `none`, `other`),
-  without cookies. No third-party analytics.
-- `/admin` and `/admin/waitlist.csv`: signed in, confirmed address listed in the `ADMIN_EMAILS` secret
-  (`requireAdmin` in every loader and action). The account comes from `npm run admin:create` (Zach).
-- Switched off, not deleted: `PUBLIC_SIGNUP` and `CHECKOUT_ENABLED` in `wrangler.jsonc`. The MVP sets them to
-  `"true"`. Tests run with both on (`vitest.config.ts`).
-- The privacy note on the home page promises what the code stores. Change them together.
+- Shops: invite only (`PUBLIC_SIGNUP` stays `"false"`). Zach runs `npm run shop:create -- --env preview` (or
+  `--env production`, `--local`): it makes a confirmed user with no password and the shop profile
+  (`scripts/create-shop.ts`, SQL in `scripts/lib/shop-sql.ts`). The shop sets its password through "Forgot
+  password", then accepts the shop terms (`TERMS_VERSION`) before its first drawing. Shop pages are under `/shop`;
+  every loader and action calls `requireShop`, actions also `requireSameOrigin`, and `getOwnDrawing` scopes to the
+  shop's own drawings.
+- Drawings: `app/lib/drawings.server.ts` (save, draw, pickup emails, release, counter, CSV). Rules lock once the
+  drawing opens. NY, FL and RI are always excluded (`ALWAYS_EXCLUDED` in `app/lib/states.ts`); minimum age 18.
+- Entry: `/d/<slug>` through `app/lib/entries.server.ts` (honeypot, age gate, state, rate limits, Turnstile, one row
+  per email, emailed confirmation by POST). The date of birth is never stored; under 13, nothing is.
+- No payment, deposit, purchase or bonus entry: the `entry` table has no column for one, and
+  `test/workers/drawing-rules.test.ts` pins its columns and bans the words "raffle" and "lottery" in code and copy.
+- The draw: `app/lib/draw.ts`. The SHA-256 of the seed is public from creation; the seed is revealed at the draw,
+  and `/d/<slug>/results` lets anyone rerun it. The published method (`DRAW_METHOD`) and the code must match:
+  `test/workers/draw.test.ts` pins an order from a separate implementation.
+- Pickup codes are derived from `BETTER_AUTH_SECRET` (HMAC). Rotating that secret voids every code already emailed:
+  don't rotate it while a drawing is in its pickup window.
+- Retention: the daily Cron Trigger (`workers/scheduled.ts`, `0 8 * * *`) deletes entrants' email, name and state
+  `RETENTION_DAYS` (30) after a drawing's pickup ends (`app/lib/retention.server.ts`).
+- Still here from the landing page: the waitlist (now "Request access") through `app/lib/waitlist.server.ts`, page
+  views by UTC day and `utm_source` in `workers/handler.ts`, and `/admin` with `/admin/waitlist.csv` for
+  `ADMIN_EMAILS` (account from `npm run admin:create`).
+- Switched off, not deleted: `PUBLIC_SIGNUP` and `CHECKOUT_ENABLED` in `wrangler.jsonc`. Tests run with both on
+  (`vitest.config.ts`).
+- The privacy note on the home page and the official rules (`app/lib/rules.ts`) promise what the code stores and
+  does. Change them together. Say "drawing" or "release draw", never "raffle" or "lottery".
 
 ## Stack
 
@@ -53,6 +71,7 @@ On Windows use `npm.cmd` (and `npx.cmd`) from PowerShell.
 | `npm run dev`                                        | Dev server on http://localhost:5173 (port is fixed: it is `APP_URL`)              |
 | `npm run db:seed`                                    | Local demo account (prints its password) and sample notes                         |
 | `npm run admin:create -- --env preview`              | Zach: create or reset the owner account (also `--env production`, `--local`)      |
+| `npm run shop:create -- --env preview`               | Zach: invite a shop or update its profile (also `--env production`, `--local`)    |
 | `npm run typecheck`                                  | Generate types (Wrangler + React Router), then `tsc -b`                           |
 | `npm run lint` / `npm run format`                    | ESLint (type-aware) + Prettier check / Prettier write                             |
 | `npm test`                                           | All tests (`npx vitest run --project workers` or `--project node` for one)        |
@@ -272,5 +291,8 @@ uses `ring-ring` (not `ring-ring/50`) so it stays visible.
 - Tests in workerd through `@cloudflare/vitest-plugin`; exact version pins, with install scripts allowed only
   through `allowScripts`; Dependabot with a 3-day cooldown. (Zach, 2026-12-04)
 - `secrets.required` lists every secret in all three Wrangler environments. (Zach, 2026-12-04)
+- Drawings MVP scope: invite-only shops, free entry only (no payment, deposit, purchase or bonus entries, ever), NY,
+  FL and RI always excluded, minimum age 18 with nothing stored under 13, a committed-seed verifiable draw, pickup
+  codes, and entrant data deleted 30 days after pickup ends. (Zach, 2026-12-06)
 - Held majors: TypeScript 7 until typescript-eslint supports it, ESLint 10 until eslint-plugin-jsx-a11y does, and
   `@types/node` follows the Node runtime major (24). (Zach, 2026-12-04)

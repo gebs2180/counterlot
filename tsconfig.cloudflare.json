@@ -9,6 +9,7 @@
     "test/workers/**/*",
     // Plain SQL builder, run against a real D1 in test/workers/admin.test.ts.
     "scripts/lib/admin-sql.ts",
+    "scripts/lib/shop-sql.ts",
     "worker-configuration.d.ts"
   ],
   "compilerOptions": {

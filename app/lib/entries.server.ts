@@ -1,0 +1,207 @@
+/**
+ * Entering a drawing. In order: honeypot, validation (including the age gate and the state), limits per network and
+ * per address, Turnstile (when configured), a limit per drawing, then the write and the confirmation email.
+ *
+ * Nothing is stored until every check passes, so a refused entrant (under 18, under 13, an excluded state) leaves no
+ * trace. The date of birth is never stored. There is no field, parameter or path for a payment, purchase, loyalty
+ * number or bonus entry, and one address can hold one entry per drawing.
+ */
+import { and, eq, gt, isNull } from "drizzle-orm";
+import { z } from "zod";
+
+import { entry } from "../db/schema";
+import { ageOn } from "./age";
+import type { AppContext } from "./app-context.server";
+import { sha256Hex } from "./draw";
+import { confirmEntryEmail } from "./drawing-emails";
+import { CONFIRM_LINK_HOURS, COPPA_AGE, DRAWING_LIMITS, drawingPhase, MIN_AGE } from "./drawings";
+import type { Mailer } from "./email.server";
+import { formText } from "./forms";
+import { log, serializeError } from "./log.server";
+import { clientKey, deleteOldAttempts, takeAttempt } from "./rate-limit.server";
+import type { Drawing } from "./shop.server";
+import { isEligibleState, isStateCode, US_STATES } from "./states";
+import { verifyTurnstile } from "./turnstile.server";
+import { HONEYPOT_FIELD, TURNSTILE_FIELD } from "./waitlist";
+import { formatInZone, wallTime } from "./zoned-time";
+
+const HOUR_MS = 60 * 60 * 1000;
+export const ENTRY_LIMITS = {
+  perNetworkPerHour: 10,
+  perAddressPerHour: 3,
+  perDrawingPerHour: 3000,
+} as const;
+
+/** The same words for every age refusal, so the form doesn't teach anyone which answer gets in. */
+export const AGE_REFUSAL = "Sorry, you can't enter this drawing.";
+
+const EntryInput = z.object({
+  email: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .max(DRAWING_LIMITS.email, "That email address is too long.")
+    .pipe(z.email("Enter your email address, like you@example.com.")),
+  name: z
+    .string()
+    .trim()
+    .min(1, "Enter your name as it appears on your photo ID.")
+    .max(DRAWING_LIMITS.entrantName, `Keep your name under ${DRAWING_LIMITS.entrantName} characters.`),
+  state: z.string().refine(isStateCode, "Choose the state you live in."),
+});
+
+export type EntryValues = Record<"email" | "name" | "state" | "birthYear" | "birthMonth" | "birthDay", string>;
+
+export type EntryResult =
+  { entered: true } | { entered: false; status: number; error: string; values: Partial<EntryValues> };
+
+export async function submitEntry(
+  app: Pick<AppContext, "db" | "config">,
+  mailer: Mailer,
+  request: Request,
+  form: FormData,
+  row: Drawing,
+  now = Date.now(),
+): Promise<EntryResult> {
+  // Scripts get the same answer as people, so they learn nothing.
+  if (formText(form, HONEYPOT_FIELD)) {
+    log.info("entry.honeypot");
+    return { entered: true };
+  }
+  const values: EntryValues = {
+    email: formText(form, "email"),
+    name: formText(form, "name"),
+    state: formText(form, "state"),
+    birthYear: formText(form, "birthYear"),
+    birthMonth: formText(form, "birthMonth"),
+    birthDay: formText(form, "birthDay"),
+  };
+  // A refused entry never echoes the date of birth back.
+  const kept = { email: values.email, name: values.name, state: values.state };
+  const refuse = (status: number, error: string): EntryResult => ({ entered: false, status, error, values: kept });
+
+  if (drawingPhase(row, now) !== "open" || row.purgedAt) return refuse(409, "This drawing isn't taking entries.");
+
+  const age = ageOn(
+    { year: Number(values.birthYear), month: Number(values.birthMonth), day: Number(values.birthDay) },
+    // Today's date where the shop is, not in UTC, which is already tomorrow on a US evening.
+    wallTime(now, row.timeZone),
+  );
+  if (age === null) return refuse(400, "Enter your date of birth.");
+  if (age < COPPA_AGE) {
+    // Under 13: nothing typed into the form is kept, not even in the answer.
+    return { entered: false, status: 403, error: AGE_REFUSAL, values: {} };
+  }
+  if (age < MIN_AGE) return refuse(403, AGE_REFUSAL);
+
+  const parsed = EntryInput.safeParse(values);
+  if (!parsed.success) return refuse(400, parsed.error.issues[0]?.message ?? "Check the form and try again.");
+  const { email, name, state } = parsed.data;
+  if (!isEligibleState(state, row.excludedStates)) {
+    return refuse(403, `Sorry, this drawing isn't open to residents of ${US_STATES[state]}.`);
+  }
+
+  const { db, config } = app;
+  const busy = "Too many tries for now. Wait an hour, then try again.";
+  await deleteOldAttempts(db, now);
+  const networkKey = await clientKey(request, config.authSecret, "entry");
+  if (!(await takeAttempt(db, { key: networkKey, max: ENTRY_LIMITS.perNetworkPerHour, windowMs: HOUR_MS, now }))) {
+    log.warn("entry.rate_limited", { scope: "network" });
+    return refuse(429, busy);
+  }
+
+  if (config.turnstile) {
+    const result = await verifyTurnstile({
+      secretKey: config.turnstile.secretKey,
+      token: formText(form, TURNSTILE_FIELD),
+      ip: request.headers.get("cf-connecting-ip"),
+    });
+    if (result === "failed") return refuse(400, "The spam check didn't pass. Wait for it to finish, then try again.");
+    if (result === "unavailable") return refuse(503, "The spam check isn't responding. Try again in a minute.");
+  }
+
+  // After the spam check, so failed bot tries can't use up someone else's address.
+  const addressKey = `entry-address:${await sha256Hex(`${config.authSecret}:${row.id}:${email}`)}`;
+  if (!(await takeAttempt(db, { key: addressKey, max: ENTRY_LIMITS.perAddressPerHour, windowMs: HOUR_MS, now }))) {
+    log.warn("entry.rate_limited", { scope: "address" });
+    return refuse(429, busy);
+  }
+
+  const drawingKey = `entry-drawing:${row.id}`;
+  if (!(await takeAttempt(db, { key: drawingKey, max: ENTRY_LIMITS.perDrawingPerHour, windowMs: HOUR_MS, now }))) {
+    log.warn("entry.rate_limited", { scope: "drawing" });
+    return refuse(429, busy);
+  }
+
+  const token = Array.from(crypto.getRandomValues(new Uint8Array(32)), (byte) =>
+    byte.toString(16).padStart(2, "0"),
+  ).join("");
+  const expiresAt = new Date(Math.min(now + CONFIRM_LINK_HOURS * HOUR_MS, row.closesAt.getTime()));
+  const fields = { name, state, confirmTokenHash: await sha256Hex(token), confirmTokenExpiresAt: expiresAt };
+  // One row per address. A second try before confirming replaces the details and sends a new link; after
+  // confirming, nothing changes and nothing is sent, and the answer looks the same.
+  const written = await db
+    .insert(entry)
+    .values({ drawingId: row.id, email, ...fields, createdAt: new Date(now) })
+    .onConflictDoUpdate({ target: [entry.drawingId, entry.email], set: fields, setWhere: isNull(entry.confirmedAt) })
+    .returning({ id: entry.id });
+  if (written.length === 0) {
+    log.info("entry.already_confirmed");
+    return { entered: true };
+  }
+
+  try {
+    await mailer.send({
+      to: email,
+      ...confirmEntryEmail({
+        shopName: row.sponsorName,
+        productName: row.productName,
+        closesAt: formatInZone(row.closesAt, row.timeZone),
+        url: `${config.appUrl}/d/${row.slug}/confirm?${new URLSearchParams({ token }).toString()}`,
+      }),
+    });
+  } catch (error) {
+    log.error("entry.email_failed", { error: serializeError(error) });
+    return refuse(503, "We couldn't send the confirmation email. Try again in a minute.");
+  }
+  log.info("entry.created", { drawingId: row.id });
+  return { entered: true };
+}
+
+export type ConfirmResult = { ok: true; entryId: string; already: boolean } | { ok: false; error: string };
+
+const BAD_LINK = "This link doesn't work. It may have expired: enter again to get a new one.";
+
+/** Confirms the entry the emailed link names. It counts only if confirmed before entries close. */
+export async function confirmEntry(
+  app: Pick<AppContext, "db">,
+  row: Drawing,
+  token: string,
+  now = Date.now(),
+): Promise<ConfirmResult> {
+  if (!/^[0-9a-f]{64}$/.test(token)) return { ok: false, error: BAD_LINK };
+  const tokenHash = await sha256Hex(token);
+  const found = await app.db
+    .select({ id: entry.id, confirmedAt: entry.confirmedAt, expiresAt: entry.confirmTokenExpiresAt })
+    .from(entry)
+    .where(and(eq(entry.drawingId, row.id), eq(entry.confirmTokenHash, tokenHash)))
+    .get();
+  if (!found) return { ok: false, error: BAD_LINK };
+  if (found.confirmedAt) return { ok: true, entryId: found.id, already: true };
+  if (drawingPhase(row, now) !== "open") return { ok: false, error: "Entries have closed, so this entry can't count." };
+  const confirmed = await app.db
+    .update(entry)
+    .set({ confirmedAt: new Date(now) })
+    .where(
+      and(
+        eq(entry.id, found.id),
+        eq(entry.confirmTokenHash, tokenHash),
+        isNull(entry.confirmedAt),
+        gt(entry.confirmTokenExpiresAt, new Date(now)),
+      ),
+    )
+    .returning({ id: entry.id });
+  if (confirmed.length === 0) return { ok: false, error: BAD_LINK };
+  log.info("entry.confirmed", { drawingId: row.id });
+  return { ok: true, entryId: found.id, already: false };
+}

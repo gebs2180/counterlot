@@ -1,4 +1,8 @@
-/** The landing page that tests demand: what the product will do, what it will cost, and a waitlist. */
+/**
+ * The home page: what Counterlot does for a shop, the price, and a form where shops request access (stored in the
+ * waitlist table; Zach invites shops with `npm run shop:create`). The privacy section promises what the code stores:
+ * change them together.
+ */
 import { data, Form, useNavigation } from "react-router";
 
 import { FormAlert } from "~/components/form-alert";
@@ -11,6 +15,7 @@ import { Input } from "~/components/ui/input";
 import { getApp } from "~/lib/app-context.server";
 import { site } from "~/lib/site";
 import { trafficSource } from "~/lib/traffic";
+import { RETENTION_DAYS } from "~/lib/drawings";
 import { HONEYPOT_FIELD, PRIVACY_EMAIL, WAITLIST_LIMITS } from "~/lib/waitlist";
 import { joinWaitlist } from "~/lib/waitlist.server";
 
@@ -42,15 +47,15 @@ export async function action({ request, context }: Route.ActionArgs) {
 const STEPS = [
   {
     title: "Share a link",
-    body: "Say how many you have and when entries close, then post one link. Customers enter free, one entry per verified person.",
+    body: "Say how many you have and when entries close, then post one link. Customers enter free, one entry per confirmed email address, and we publish the official rules for you.",
   },
   {
     title: "Entries close",
-    body: "Winners are drawn at random, in a way that you and your customers can check.",
+    body: "You press Draw. Winners are picked at random, in a way that you and your customers can check on the results page.",
   },
   {
     title: "Winners get a pickup code",
-    body: "They show the code at your counter, then buy and take home their item there.",
+    body: "They show the code and a photo ID at your counter, then buy at your normal price. A win nobody picks up goes to the next alternate.",
   },
 ];
 
@@ -65,18 +70,14 @@ export default function Home({ loaderData, actionData }: Route.ComponentProps) {
         <p className="max-w-xl text-lg text-muted-foreground">
           For trading card releases where you have far more buyers than stock. Free to enter, pay only at your counter.
         </p>
-        <p className="max-w-xl rounded-lg border border-border bg-card p-4">
-          <strong className="font-semibold">{site.name} isn&apos;t built yet.</strong> This is a waitlist, so we can
-          find out whether shops want it.
-        </p>
-        <Button asChild size="lg" variant="outline">
-          <a href="#waitlist">Go to the waitlist</a>
+        <Button asChild size="lg">
+          <a href="#request-access">Run your next release drawing free</a>
         </Button>
       </section>
 
       <section className="flex flex-col gap-4" aria-labelledby="steps-heading">
         <h2 id="steps-heading" className="text-xl font-semibold">
-          How it will work
+          How it works
         </h2>
         <ol className="grid gap-4 md:grid-cols-3">
           {STEPS.map((step, index) => (
@@ -98,21 +99,29 @@ export default function Home({ loaderData, actionData }: Route.ComponentProps) {
 
       <section className="flex flex-col gap-2" aria-labelledby="price-heading">
         <h2 id="price-heading" className="text-xl font-semibold">
-          Planned price
+          Price
         </h2>
         <p className="text-2xl font-semibold">$9.99 a month for your shop</p>
         <p className="max-w-xl text-muted-foreground">
-          Your first drawing is free. Customers never pay to enter, and there is nothing to pay today.
+          Your next release drawing is free. Customers never pay to enter, and there is nothing to pay today.
         </p>
       </section>
 
-      <section id="waitlist" className="flex max-w-xl scroll-mt-4 flex-col gap-5" aria-labelledby="waitlist-heading">
-        <h2 id="waitlist-heading" className="text-xl font-semibold">
-          Join the waitlist
+      <section
+        id="request-access"
+        className="flex max-w-xl scroll-mt-4 flex-col gap-5"
+        aria-labelledby="request-access-heading"
+      >
+        <h2 id="request-access-heading" className="text-xl font-semibold">
+          Request access for your shop
         </h2>
+        <p className="text-muted-foreground">
+          {site.name} is invite-only while we start with a few shops. Leave your shop email and we&apos;ll set up your
+          account and your free drawing with you.
+        </p>
         {actionData?.joined ? (
-          <FormAlert tone="success" title="You're on the waitlist">
-            We&apos;ll email you if we build {site.name}.
+          <FormAlert tone="success" title="Thanks, we have your request">
+            We&apos;ll email you to set up your shop.
           </FormAlert>
         ) : (
           <WaitlistForm loaderData={loaderData} actionData={actionData} />
@@ -125,25 +134,40 @@ export default function Home({ loaderData, actionData }: Route.ComponentProps) {
         </h2>
         <div className="flex flex-col gap-3 text-sm text-muted-foreground">
           <p>
-            <strong className="font-semibold text-foreground">What we store:</strong> your shop email, your shop name
-            and city if you add them, the date, and whether you came from an ad, a note from us or somewhere else.
+            <strong className="font-semibold text-foreground">Shops asking for access:</strong> we store your shop
+            email, your shop name and city if you add them, the date, and whether you came from an ad, a note from us or
+            somewhere else, to set up your shop and email you about {site.name}. If we decide not to build it, or shut
+            it down, we delete the list.
           </p>
           <p>
-            <strong className="font-semibold text-foreground">Why:</strong> to decide whether to build {site.name}, and
-            to email you about it. We don&apos;t sell or share your details. If we decide not to build it, we delete the
-            list.
+            <strong className="font-semibold text-foreground">Shops with an account:</strong> your sign-in email, your
+            shop&apos;s name, address, contact email and time zone, and your drawings. Each drawing&apos;s official
+            rules show the shop&apos;s name, address and contact email.
           </p>
           <p>
-            <strong className="font-semibold text-foreground">Also:</strong> we count page views by day and source,
-            without cookies. To stop spam, we keep a scrambled form of your network address when you use the form, and
-            delete it at the next visit to this site after a day. Cloudflare hosts this site and runs the spam check.
+            <strong className="font-semibold text-foreground">People who enter a drawing:</strong> we store your email
+            address, name and state, and when you confirmed, to run the drawing and the pickup. The shop running the
+            drawing sees them for that purpose only. We ask your date of birth to check your age but don&apos;t store
+            it, and if you&apos;re under 13 we store nothing at all. {RETENTION_DAYS} days after the drawing&apos;s
+            pickup ends, we delete your email, name and state. What stays is the draw record: a random entry number that
+            can&apos;t be traced back to you, whether it won and was picked up, and the counts.
+          </p>
+          <p>
+            <strong className="font-semibold text-foreground">Never:</strong> we don&apos;t sell your details or share
+            them with anyone but the shop running your drawing, send marketing, or take any payment.
+          </p>
+          <p>
+            <strong className="font-semibold text-foreground">Also:</strong> we count home page views by day and source,
+            without cookies. To stop spam, we keep scrambled forms of your network address (and, for entries, your email
+            address) when you use a form, and delete them after a day. Cloudflare hosts this site and runs the spam
+            check, and Resend delivers our emails. Shops who sign in get a sign-in cookie.
           </p>
           <p>
             <strong className="font-semibold text-foreground">Deletion:</strong> email{" "}
             <a className="font-medium text-primary underline underline-offset-4" href={`mailto:${PRIVACY_EMAIL}`}>
               {PRIVACY_EMAIL}
             </a>{" "}
-            from the address you signed up with to see or delete what we hold.
+            from the address you used to see or delete what we hold.
           </p>
         </div>
       </section>
@@ -158,7 +182,7 @@ function WaitlistForm({ loaderData, actionData }: Pick<Route.ComponentProps, "lo
   return (
     <Form method="post" preventScrollReset className="flex flex-col gap-6">
       {failed ? (
-        <FormAlert tone="error" title="Couldn't add you yet">
+        <FormAlert tone="error" title="Couldn't send your request yet">
           {failed.error}
         </FormAlert>
       ) : null}
@@ -205,7 +229,7 @@ function WaitlistForm({ loaderData, actionData }: Pick<Route.ComponentProps, "lo
       </FieldGroup>
       {loaderData.turnstileSiteKey ? <Turnstile siteKey={loaderData.turnstileSiteKey} attempt={actionData} /> : null}
       <Button type="submit" size="lg" className="self-start" disabled={submitting}>
-        {submitting ? "Joining…" : "Join the waitlist"}
+        {submitting ? "Sending…" : "Request access"}
       </Button>
       <p className="text-sm text-muted-foreground">
         See{" "}

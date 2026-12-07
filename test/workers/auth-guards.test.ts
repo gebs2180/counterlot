@@ -22,6 +22,13 @@ const routeModules = import.meta.glob<RouteModule>("/app/routes/*.{ts,tsx}", { e
 /** Routes anyone may call. Everything else needs a signed-in user. */
 const PUBLIC_ROUTES = new Set([
   "home",
+  // The shop terms, readable before signing in.
+  "terms",
+  // A drawing's public pages: entering, confirming, the official rules and the results. No personal data.
+  "d.$slug",
+  "d.$slug.confirm",
+  "d.$slug.rules",
+  "d.$slug.results",
   "sign-in",
   "sign-up",
   "forgot-password",
@@ -39,6 +46,11 @@ const PROTECTED_PATHS: Record<string, string> = {
   dashboard: "/dashboard?tab=notes",
   "checkout-success": "/checkout/success?session_id=cs_test_guard",
   admin: "/admin",
+  shop: "/shop",
+  "shop.drawings.new": "/shop/drawings/new",
+  "shop.drawings.$id": "/shop/drawings/some-id",
+  "shop.drawings.$id.counter": "/shop/drawings/some-id/counter",
+  "shop.drawings.$id.results-csv": "/shop/drawings/some-id/results.csv",
   "admin.waitlist-csv": "/admin/waitlist.csv",
 };
 
