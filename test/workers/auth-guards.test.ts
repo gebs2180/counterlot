@@ -50,6 +50,7 @@ const PROTECTED_PATHS: Record<string, string> = {
   "shop.drawings.new": "/shop/drawings/new",
   "shop.drawings.$id": "/shop/drawings/some-id",
   "shop.drawings.$id.counter": "/shop/drawings/some-id/counter",
+  "shop.drawings.$id.sign": "/shop/drawings/some-id/sign",
   "shop.drawings.$id.results-csv": "/shop/drawings/some-id/results.csv",
   "admin.waitlist-csv": "/admin/waitlist.csv",
 };

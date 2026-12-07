@@ -1,7 +1,12 @@
 /**
- * Official rules, generated per drawing from its frozen settings. Version 1 (RULES_VERSION in ./drawings.ts): if
- * this text changes in substance, add version 2 next to it and keep version 1 for the drawings that used it, since
- * rules can't change once a drawing opens.
+ * Official rules, generated per drawing from its frozen settings and its `rulesVersion` (new drawings get
+ * RULES_VERSION in ./drawings.ts). If this text changes in substance, add a version next to the old one and keep the
+ * old text for the drawings that used it, since rules can't change once a drawing opens.
+ *
+ * - Version 1: the sponsor starts the draw; entrants who aren't drawn get no email.
+ * - Version 2: the draw runs by itself within minutes of close (or earlier when the sponsor starts it), and entrants
+ *   who aren't drawn get an email with their place on the backup list (app/lib/jobs.server.ts runs both only for
+ *   version 2 and later).
  *
  * Built from the guardrails in gebs2180/autonomy docs/research/counterlot-drawing-law.md: the shop is the sponsor,
  * Counterlot the administrator; no purchase necessary; 18+; void in excluded states. Words: "drawing", never the
@@ -88,7 +93,9 @@ export function officialRules(d: RulesDrawing, urls: { entry: string; results: s
     {
       heading: "How winners are picked",
       paragraphs: [
-        "After entries close, the sponsor starts a random draw that anyone can check afterwards:",
+        d.rulesVersion >= 2
+          ? "After entries close, a random draw runs that anyone can check afterwards. It runs by itself within minutes of the close, unless the sponsor starts it sooner:"
+          : "After entries close, the sponsor starts a random draw that anyone can check afterwards:",
         ...DRAW_METHOD,
         `The hash for this drawing, published before it opened: ${d.seedHash}`,
         `Results, with the seed and every entry number in draw order (no names or email addresses): ${urls.results}`,
@@ -97,7 +104,9 @@ export function officialRules(d: RulesDrawing, urls: { entry: string; results: s
     {
       heading: "How winners are told",
       paragraphs: [
-        "Winners get an email at the address they entered with, shortly after the draw, with a pickup code and the pickup dates. Entrants who don't win get no email; they can check the results page with the entry number shown when they confirmed.",
+        d.rulesVersion >= 2
+          ? "Winners get an email at the address they entered with, shortly after the draw, with a pickup code and the pickup dates. Everyone else whose entry counted gets an email shortly after the draw with their place on the backup list, and can also check the results page with the entry number shown when they confirmed."
+          : "Winners get an email at the address they entered with, shortly after the draw, with a pickup code and the pickup dates. Entrants who don't win get no email; they can check the results page with the entry number shown when they confirmed.",
       ],
     },
     {

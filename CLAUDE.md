@@ -24,7 +24,8 @@ and outreach wait for Zach.
   every loader and action calls `requireShop`, actions also `requireSameOrigin`, and `getOwnDrawing` scopes to the
   shop's own drawings.
 - Drawings: `app/lib/drawings.server.ts` (save, draw, pickup emails, release, counter, CSV). Rules lock once the
-  drawing opens. NY, FL and RI are always excluded (`ALWAYS_EXCLUDED` in `app/lib/states.ts`); minimum age 18.
+  drawing opens; the official rules text is versioned per drawing (`rulesVersion`, `app/lib/rules.ts`). Each drawing
+  has a printable counter sign at `/shop/drawings/<id>/sign` with a QR code drawn in-app (`app/lib/qr.ts`, `uqr`). NY, FL and RI are always excluded (`ALWAYS_EXCLUDED` in `app/lib/states.ts`); minimum age 18.
 - Entry: `/d/<slug>` through `app/lib/entries.server.ts` (honeypot, age gate, state, rate limits, Turnstile, one row
   per inbox, emailed confirmation by POST). One inbox: `normalizeEmail` (`app/lib/email-identity.ts`) lowercases,
   drops `+tags`, and for Gmail drops dots and folds googlemail.com; the key is unique per drawing. The date of birth is never stored; under 13, nothing is.
@@ -36,8 +37,9 @@ and outreach wait for Zach.
 - Pickup codes are derived from `BETTER_AUTH_SECRET` (HMAC). Rotating that secret voids every code already emailed:
   don't rotate it while a drawing is in its pickup window.
 - Cron Triggers (`workers/scheduled.ts` → `app/lib/jobs.server.ts`): every 5 minutes, draw each drawing whose
-  entries have closed (same `runDraw` as the button, whose claim lets only one draw through) and email the shop, and
-  send due shop welcomes; daily at 08:00 UTC, delete entrants' email, name and state `RETENTION_DAYS` (30) after a
+  entries have closed (same `runDraw` as the button, whose claim lets only one draw through) and email the shop, email
+  entrants who weren't drawn their place on the backup list, and send due shop welcomes (the draw and the outcome
+  emails only for drawings under rules version `AUTOMATIC_RULES_VERSION` (2) or later, which promise them); daily at 08:00 UTC, delete entrants' email, name and state `RETENTION_DAYS` (30) after a
   drawing's pickup ends (`app/lib/retention.server.ts`). Locally, trigger one with
   `http://localhost:5173/cdn-cgi/local/scheduled?cron=*/5+*+*+*+*`.
 - Still here from the landing page: the waitlist (now "Request access") through `app/lib/waitlist.server.ts`, page

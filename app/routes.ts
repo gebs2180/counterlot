@@ -30,6 +30,7 @@ export default [
   route("shop/drawings/new", "routes/shop.drawings.new.tsx"),
   route("shop/drawings/:id", "routes/shop.drawings.$id.tsx"),
   route("shop/drawings/:id/counter", "routes/shop.drawings.$id.counter.tsx"),
+  route("shop/drawings/:id/sign", "routes/shop.drawings.$id.sign.tsx"),
   route("shop/drawings/:id/results.csv", "routes/shop.drawings.$id.results-csv.ts"),
 
   // Owner only (requireAdmin)

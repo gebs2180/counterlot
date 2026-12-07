@@ -62,7 +62,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
           <main id="main" tabIndex={-1} className="mx-auto w-full max-w-5xl flex-1 px-4 focus:outline-none sm:px-6">
             {children}
           </main>
-          <footer className="border-t border-border">
+          <footer className="border-t border-border print:hidden">
             <p className="mx-auto flex w-full max-w-5xl flex-wrap justify-between gap-3 px-4 py-6 text-sm text-muted-foreground sm:px-6">
               <span>{site.name}</span>
               <span className="flex gap-4">
@@ -110,7 +110,7 @@ function SiteHeader() {
     );
 
   return (
-    <header className="border-b border-border bg-card">
+    <header className="border-b border-border bg-card print:hidden">
       <nav
         aria-label="Main"
         className="mx-auto flex w-full max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6"

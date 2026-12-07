@@ -1,23 +1,24 @@
 /**
  * Work the Cron Triggers do (workers/scheduled.ts):
  *
- * - Every 5 minutes (FREQUENT_CRON): draw every drawing whose entries have closed and that nobody has drawn, and
- *   send due shop welcome emails.
+ * - Every 5 minutes (FREQUENT_CRON): draw every drawing whose entries have closed and that nobody has drawn, email
+ *   entrants who weren't drawn their outcome, and send due shop welcome emails.
  * - Daily (DAILY_CRON): delete expired entrant data and old rate-limit counters (retention.server.ts).
  *
  * Each job is safe to run twice, or at the same time as a shop's click: runDraw claims a drawing in one D1 batch,
- * and a welcome is claimed before it is sent.
+ * a welcome is claimed before it is sent, and outcome emails are marked sent per entry under an idempotency key.
  */
-import { and, eq, gt, isNull, lte } from "drizzle-orm";
+import { and, eq, gt, gte, inArray, isNotNull, isNull, lte } from "drizzle-orm";
 
 import type { Database } from "../db/client.server";
-import { drawing, shop, user } from "../db/schema";
+import { drawing, entry, shop, user } from "../db/schema";
+import { sha256Hex } from "./draw";
 import type { AppConfig } from "./config.server";
-import { DAY_MS } from "./drawings";
-import { drawDoneEmail, shopWelcomeEmail } from "./drawing-emails";
-import { type MailContext, runDraw } from "./drawings.server";
+import { AUTOMATIC_RULES_VERSION, DAY_MS } from "./drawings";
+import { drawDoneEmail, notDrawnEmail, shopWelcomeEmail } from "./drawing-emails";
+import { chunks, drawResult, type MailContext, PARAMS_PER_STATEMENT, runBatch, runDraw } from "./drawings.server";
 import type { Auth } from "./auth-config.server";
-import type { Mailer } from "./email.server";
+import { BATCH_LIMIT, type Mailer } from "./email.server";
 import { log, serializeError } from "./log.server";
 import { runDailyJobs } from "./retention.server";
 
@@ -48,6 +49,8 @@ export async function drawClosedDrawings(app: JobContext, now = Date.now()): Pro
         lte(drawing.closesAt, new Date(now)),
         // A drawing nobody drew before its pickup ended is left for the shop: winners would get a window that's over.
         gt(drawing.pickupEndsAt, new Date(now)),
+        // Version 1 rules promise that the sponsor starts the draw (app/lib/rules.ts).
+        gte(drawing.rulesVersion, AUTOMATIC_RULES_VERSION),
         isNull(drawing.drawnAt),
         isNull(drawing.purgedAt),
       ),
@@ -138,6 +141,99 @@ export async function sendShopWelcomes(app: JobContext, now = Date.now()): Promi
   return { sent };
 }
 
+/** Outcome-email batches (of BATCH_LIMIT) one cron run sends at most; the rest go on the next run. */
+export const OUTCOME_BATCHES_PER_RUN = 20;
+/** Resend allows a few requests a second: pause between batches. */
+const BATCH_PAUSE_MS = 600;
+
+/**
+ * Emails each counted entrant who wasn't drawn: thanks, not picked this time, and their place on the backup list.
+ * Runs on the 5-minute cron rather than inside the Draw click, so a large drawing doesn't hold the shop's page.
+ * Skips anyone already offered a win (an alternate gets the pickup email instead) and drawings past their pickup.
+ */
+export async function sendOutcomeEmails(
+  app: JobContext,
+  now = Date.now(),
+  options: { pauseMs?: number } = {},
+): Promise<{ sent: number; failed: boolean }> {
+  const pending = and(
+    isNotNull(entry.confirmedAt),
+    isNotNull(entry.email),
+    isNull(entry.winStatus),
+    isNull(entry.outcomeEmailedAt),
+  );
+  const due = await app.db
+    .selectDistinct({ id: drawing.id })
+    .from(drawing)
+    .innerJoin(entry, eq(entry.drawingId, drawing.id))
+    .where(
+      and(
+        isNotNull(drawing.drawnAt),
+        isNull(drawing.purgedAt),
+        gt(drawing.pickupEndsAt, new Date(now)),
+        // Version 1 rules promise no email to entrants who aren't drawn.
+        gte(drawing.rulesVersion, AUTOMATIC_RULES_VERSION),
+        pending,
+      ),
+    );
+  let sent = 0;
+  let budget = OUTCOME_BATCHES_PER_RUN;
+  for (const { id } of due) {
+    const row = await app.db.select().from(drawing).where(eq(drawing.id, id)).get();
+    if (!row) continue;
+    const { order, winners } = await drawResult(app.db, row);
+    const position = new Map(order.map((entryId, index) => [entryId, index]));
+    const losers = (
+      await app.db
+        .select({ id: entry.id, email: entry.email })
+        .from(entry)
+        .where(and(eq(entry.drawingId, row.id), pending))
+    )
+      .map((found) => ({ ...found, index: position.get(found.id) ?? -1 }))
+      .filter((found) => found.index >= winners)
+      .sort((a, b) => a.index - b.index);
+    for (const batch of chunks(losers, BATCH_LIMIT)) {
+      if (budget <= 0) return { sent, failed: false };
+      if (budget < OUTCOME_BATCHES_PER_RUN)
+        await new Promise((wait) => setTimeout(wait, options.pauseMs ?? BATCH_PAUSE_MS));
+      budget -= 1;
+      try {
+        await app.mailer.sendBatch(
+          batch.map((loser) => ({
+            to: loser.email as string,
+            ...notDrawnEmail({
+              shopName: row.sponsorName,
+              productName: row.productName,
+              backupPosition: loser.index - winners + 1,
+              entryId: loser.id,
+              resultsUrl: `${app.config.appUrl}/d/${row.slug}/results`,
+            }),
+          })),
+          `outcome-${await sha256Hex(batch.map((loser) => loser.id).join(","))}`,
+        );
+      } catch (error) {
+        log.error("drawing.outcome_email_failed", { drawingId: row.id, error: serializeError(error) });
+        return { sent, failed: true };
+      }
+      await runBatch(
+        app.db,
+        chunks(
+          batch.map((loser) => loser.id),
+          PARAMS_PER_STATEMENT,
+        ).map((ids) =>
+          app.db
+            .update(entry)
+            .set({ outcomeEmailedAt: new Date(now) })
+            .where(inArray(entry.id, ids)),
+        ),
+      );
+      sent += batch.length;
+    }
+  }
+  if (sent > 0) log.info("drawing.outcome_emails", { sent });
+  return { sent, failed: false };
+}
+
 /** What one Cron Trigger firing runs, by its schedule. */
 export async function runScheduledJobs(app: JobContext, cron: string, now = Date.now()): Promise<void> {
   if (cron === DAILY_CRON) {
@@ -145,5 +241,6 @@ export async function runScheduledJobs(app: JobContext, cron: string, now = Date
     return;
   }
   await drawClosedDrawings(app, now);
+  await sendOutcomeEmails(app, now);
   await sendShopWelcomes(app, now);
 }

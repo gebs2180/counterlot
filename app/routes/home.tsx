@@ -51,7 +51,7 @@ const STEPS = [
   },
   {
     title: "Entries close",
-    body: "You press Draw. Winners are picked at random, in a way that you and your customers can check on the results page.",
+    body: "The draw runs by itself when entries close, or when you press Draw. Winners are picked at random, in a way that you and your customers can check on the results page. Everyone else learns their place on the backup list.",
   },
   {
     title: "Winners get a pickup code",

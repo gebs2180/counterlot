@@ -7,9 +7,15 @@ import { describe, expect, it } from "vitest";
 import { drawing, entry, shop, user, verification } from "~/db/schema";
 import { getAuth } from "~/lib/auth.server";
 import { DAY_MS } from "~/lib/drawings";
-import { createDrawing, runDraw } from "~/lib/drawings.server";
+import { createDrawing, drawResult, releaseWin, runDraw } from "~/lib/drawings.server";
 import type { Mailer } from "~/lib/email.server";
-import { drawClosedDrawings, FREQUENT_CRON, sendShopWelcomes, WELCOME_LINK_DAYS } from "~/lib/jobs.server";
+import {
+  drawClosedDrawings,
+  FREQUENT_CRON,
+  sendOutcomeEmails,
+  sendShopWelcomes,
+  WELCOME_LINK_DAYS,
+} from "~/lib/jobs.server";
 import { normalizeExcluded } from "~/lib/states";
 
 import { buildShopSql } from "../../scripts/lib/shop-sql";
@@ -196,11 +202,110 @@ describe("automatic draw at close", () => {
     expect(pickupEmails).toHaveLength(2);
   });
 
+  it("leaves drawings made under version 1 rules, which promise the shop starts the draw", async () => {
+    const { row } = await closedDrawing(2);
+    const { app } = createAppContext();
+    await app.db.update(drawing).set({ rulesVersion: 1 }).where(eq(drawing.id, row.id));
+    expect((await drawClosedDrawings(jobs(recordingMailer().mailer))).drawn).not.toContain(row.id);
+    expect(await drawnAt(row.id)).toBeNull();
+
+    // Drawn by the shop, a version 1 drawing sends no outcome emails either.
+    const mail = { db: app.db, secret: app.config.authSecret, appUrl: app.config.appUrl };
+    const v1 = (await app.db.select().from(drawing).where(eq(drawing.id, row.id)).get())!;
+    await runDraw({ ...mail, mailer: recordingMailer().mailer }, v1);
+    const emails = (await app.db.select().from(entry).where(eq(entry.drawingId, row.id))).map((r) => r.email ?? "");
+    const { mailer, sent } = recordingMailer();
+    await sendOutcomeEmails(jobs(mailer), Date.now(), { pauseMs: 0 });
+    expect(sent.filter((m) => emails.includes(m.to))).toHaveLength(0);
+  });
+
   it("runs from the 5-minute Cron Trigger", async () => {
     const { row } = await closedDrawing(1);
     const ctx = createExecutionContext();
     scheduled(createScheduledController({ scheduledTime: Date.now(), cron: FREQUENT_CRON }), env, ctx);
     await waitOnExecutionContext(ctx);
     expect(await drawnAt(row.id)).toBeInstanceOf(Date);
+  });
+});
+
+describe("outcome emails for entrants who weren't drawn", () => {
+  const outcomeTo = <T extends { to: string; subject: string }>(sent: T[], drawingEmails: string[]) =>
+    sent.filter((m) => m.subject.startsWith("Drawing results:") && drawingEmails.includes(m.to));
+
+  it("tells each one, once, with their place on the backup list in draw order", async () => {
+    const { row } = await closedDrawing(5);
+    const { app } = createAppContext();
+    const mail = { db: app.db, secret: app.config.authSecret, appUrl: app.config.appUrl };
+    const winnersRun = recordingMailer();
+    await runDraw({ ...mail, mailer: winnersRun.mailer }, row);
+    // The click itself sends only the pickup codes.
+    expect(winnersRun.sent.filter((m) => m.subject.startsWith("Drawing results:"))).toHaveLength(0);
+
+    const drawn = (await app.db.select().from(drawing).where(eq(drawing.id, row.id)).get())!;
+    const { order } = await drawResult(app.db, drawn);
+    const emailOf = new Map(
+      (await app.db.select().from(entry).where(eq(entry.drawingId, row.id))).map((r) => [r.id, r.email ?? ""]),
+    );
+    const backups = order.slice(2).map((id) => emailOf.get(id) ?? "");
+
+    const { mailer, sent } = recordingMailer();
+    await sendOutcomeEmails(jobs(mailer), Date.now(), { pauseMs: 0 });
+    const outcomes = outcomeTo(sent, [...emailOf.values()]);
+    expect(outcomes.map((m) => m.to)).toEqual(backups);
+    outcomes.forEach((m, i) => {
+      expect(m.text).toContain("You weren't picked this time");
+      expect(m.text).toContain(`You're #${i + 1} on the backup list`);
+      expect(m.text).toContain(`${APP_URL}/d/${row.slug}/results`);
+    });
+
+    const again = recordingMailer();
+    await sendOutcomeEmails(jobs(again.mailer), Date.now(), { pauseMs: 0 });
+    expect(outcomeTo(again.sent, [...emailOf.values()])).toHaveLength(0);
+  });
+
+  it("skips an alternate already offered a win, and tries again after a failure", async () => {
+    const { row } = await closedDrawing(4);
+    const { app } = createAppContext();
+    const mail = {
+      db: app.db,
+      secret: app.config.authSecret,
+      appUrl: app.config.appUrl,
+      mailer: recordingMailer().mailer,
+    };
+    await runDraw(mail, row);
+    const drawn = (await app.db.select().from(drawing).where(eq(drawing.id, row.id)).get())!;
+    const [firstWinner, , firstBackup, secondBackup] = (await drawResult(app.db, drawn)).order;
+    // The first winner's pickup lapses: the first backup is offered the win (and gets the pickup email instead).
+    await releaseWin(mail, drawn, firstWinner ?? "", drawn.pickupEndsAt.getTime() + 1);
+    const rows = await app.db.select().from(entry).where(eq(entry.drawingId, row.id));
+    expect(rows.find((r) => r.id === firstBackup)?.winStatus).toBe("won");
+    const emails = rows.map((r) => r.email ?? "");
+
+    const down = recordingMailer({ fail: true });
+    expect(await sendOutcomeEmails(jobs(down.mailer), Date.now(), { pauseMs: 0 })).toMatchObject({ failed: true });
+    const { mailer, sent } = recordingMailer();
+    await sendOutcomeEmails(jobs(mailer), Date.now(), { pauseMs: 0 });
+    const outcomes = outcomeTo(sent, emails);
+    expect(outcomes.map((m) => m.to)).toEqual([rows.find((r) => r.id === secondBackup)?.email]);
+    expect(outcomes[0]?.text).toContain("You're #2 on the backup list");
+  });
+
+  it("sends nothing for drawings not drawn yet or past their pickup window", async () => {
+    const open = await closedDrawing(3, HOUR);
+    const past = await closedDrawing(3);
+    const { app } = createAppContext();
+    const mail = {
+      db: app.db,
+      secret: app.config.authSecret,
+      appUrl: app.config.appUrl,
+      mailer: recordingMailer().mailer,
+    };
+    await runDraw(mail, past.row);
+    const emails = (await app.db.select().from(entry))
+      .filter((r) => r.drawingId === open.row.id || r.drawingId === past.row.id)
+      .map((r) => r.email ?? "");
+    const { mailer, sent } = recordingMailer();
+    await sendOutcomeEmails(jobs(mailer), past.row.pickupEndsAt.getTime() + 1, { pauseMs: 0 });
+    expect(outcomeTo(sent, emails)).toHaveLength(0);
   });
 });
