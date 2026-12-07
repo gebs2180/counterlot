@@ -36,8 +36,10 @@ export function checkShopInput(input: ShopInput, isState: (code: string) => bool
 }
 
 /**
- * Creates the shop's user (confirmed, without a password: the shop sets one through "Forgot password") and its
- * profile, or updates the profile when the user already has one. Never touches an existing password.
+ * Creates the shop's user (confirmed, without a password) and its profile, or updates the profile when the user
+ * already has one. Never touches an existing password. A new shop's welcome email is due (welcome_sent_at is null),
+ * and a rerun makes it due again while the shop hasn't set a password: the 5-minute cron sends it with a fresh
+ * "Set your password" link (app/lib/jobs.server.ts).
  */
 export function buildShopSql(input: ShopInput & { now: number }): string {
   const email = quote(input.email.trim().toLowerCase());
@@ -46,6 +48,7 @@ export function buildShopSql(input: ShopInput & { now: number }): string {
     `INSERT INTO user (id, name, email, email_verified, created_at, updated_at) SELECT ${quote(crypto.randomUUID())}, ${quote(input.name)}, ${email}, 1, ${now}, ${now} WHERE NOT EXISTS (SELECT 1 FROM user WHERE email = ${email});`,
     `UPDATE user SET email_verified = 1, updated_at = ${now} WHERE email = ${email};`,
     `INSERT INTO shop (id, user_id, name, city, state, pickup_address, contact_email, time_zone, created_at, updated_at) SELECT ${quote(crypto.randomUUID())}, id, ${quote(input.name)}, ${quote(input.city)}, ${quote(input.state)}, ${quote(input.pickupAddress)}, ${quote(input.contactEmail.trim().toLowerCase())}, ${quote(input.timeZone)}, ${now}, ${now} FROM user WHERE email = ${email} ON CONFLICT(user_id) DO UPDATE SET name = excluded.name, city = excluded.city, state = excluded.state, pickup_address = excluded.pickup_address, contact_email = excluded.contact_email, time_zone = excluded.time_zone, updated_at = excluded.updated_at;`,
+    `UPDATE shop SET welcome_sent_at = NULL WHERE user_id = (SELECT id FROM user WHERE email = ${email}) AND NOT EXISTS (SELECT 1 FROM account WHERE account.user_id = shop.user_id AND account.provider_id = 'credential' AND account.password IS NOT NULL);`,
   ];
   return `${statements.join("\n")}\n`;
 }

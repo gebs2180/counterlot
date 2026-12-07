@@ -18,8 +18,9 @@ and outreach wait for Zach.
 
 - Shops: invite only (`PUBLIC_SIGNUP` stays `"false"`). Zach runs `npm run shop:create -- --env preview` (or
   `--env production`, `--local`): it makes a confirmed user with no password and the shop profile
-  (`scripts/create-shop.ts`, SQL in `scripts/lib/shop-sql.ts`). The shop sets its password through "Forgot
-  password", then accepts the shop terms (`TERMS_VERSION`) before its first drawing. Shop pages are under `/shop`;
+  (`scripts/create-shop.ts`, SQL in `scripts/lib/shop-sql.ts`). Within 5 minutes the cron emails the shop a welcome
+  with a "Set your password" link (a Better Auth reset token valid 7 days); a rerun sends a fresh one while the shop
+  has no password. The shop then accepts the shop terms (`TERMS_VERSION`) before its first drawing. Shop pages are under `/shop`;
   every loader and action calls `requireShop`, actions also `requireSameOrigin`, and `getOwnDrawing` scopes to the
   shop's own drawings.
 - Drawings: `app/lib/drawings.server.ts` (save, draw, pickup emails, release, counter, CSV). Rules lock once the
@@ -34,8 +35,11 @@ and outreach wait for Zach.
   `test/workers/draw.test.ts` pins an order from a separate implementation.
 - Pickup codes are derived from `BETTER_AUTH_SECRET` (HMAC). Rotating that secret voids every code already emailed:
   don't rotate it while a drawing is in its pickup window.
-- Retention: the daily Cron Trigger (`workers/scheduled.ts`, `0 8 * * *`) deletes entrants' email, name and state
-  `RETENTION_DAYS` (30) after a drawing's pickup ends (`app/lib/retention.server.ts`).
+- Cron Triggers (`workers/scheduled.ts` → `app/lib/jobs.server.ts`): every 5 minutes, draw each drawing whose
+  entries have closed (same `runDraw` as the button, whose claim lets only one draw through) and email the shop, and
+  send due shop welcomes; daily at 08:00 UTC, delete entrants' email, name and state `RETENTION_DAYS` (30) after a
+  drawing's pickup ends (`app/lib/retention.server.ts`). Locally, trigger one with
+  `http://localhost:5173/cdn-cgi/local/scheduled?cron=*/5+*+*+*+*`.
 - Still here from the landing page: the waitlist (now "Request access") through `app/lib/waitlist.server.ts`, page
   views by UTC day and `utm_source` in `workers/handler.ts`, and `/admin` with `/admin/waitlist.csv` for
   `ADMIN_EMAILS` (account from `npm run admin:create`).
