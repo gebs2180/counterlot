@@ -1,8 +1,8 @@
 /**
  * Work the Cron Triggers do (workers/scheduled.ts):
  *
- * - Every 5 minutes (FREQUENT_CRON): draw every drawing whose entries have closed and that nobody has drawn, email
- *   entrants who weren't drawn their outcome, and send due shop welcome emails.
+ * - Every 5 minutes (FREQUENT_CRON): draw every drawing whose entries closed at least a minute ago and that nobody
+ *   has drawn, email entrants who weren't drawn their outcome, and send due shop welcome emails.
  * - Daily (DAILY_CRON): delete expired entrant data and old rate-limit counters (retention.server.ts).
  *
  * Each job is safe to run twice, or at the same time as a shop's click: runDraw claims a drawing in one D1 batch,
@@ -14,7 +14,7 @@ import type { Database } from "../db/client.server";
 import { drawing, entry, shop, user } from "../db/schema";
 import { sha256Hex } from "./draw";
 import type { AppConfig } from "./config.server";
-import { AUTOMATIC_RULES_VERSION, DAY_MS } from "./drawings";
+import { AUTOMATIC_RULES_VERSION, DAY_MS, DRAW_GRACE_MS } from "./drawings";
 import { drawDoneEmail, notDrawnEmail, shopWelcomeEmail } from "./drawing-emails";
 import { chunks, drawResult, type MailContext, PARAMS_PER_STATEMENT, runBatch, runDraw } from "./drawings.server";
 import type { Auth } from "./auth-config.server";
@@ -46,7 +46,8 @@ export async function drawClosedDrawings(app: JobContext, now = Date.now()): Pro
     .from(drawing)
     .where(
       and(
-        lte(drawing.closesAt, new Date(now)),
+        // A minute after the close at the earliest (DRAW_GRACE_MS), so late confirmations have settled.
+        lte(drawing.closesAt, new Date(now - DRAW_GRACE_MS)),
         // A drawing nobody drew before its pickup ended is left for the shop: winners would get a window that's over.
         gt(drawing.pickupEndsAt, new Date(now)),
         // Version 1 rules promise that the sponsor starts the draw (app/lib/rules.ts).

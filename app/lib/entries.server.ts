@@ -6,10 +6,10 @@
  * trace. The date of birth is never stored. There is no field, parameter or path for a payment, purchase, loyalty
  * number or bonus entry, and one address can hold one entry per drawing.
  */
-import { and, eq, gt, isNull } from "drizzle-orm";
+import { and, eq, exists, gt, isNull } from "drizzle-orm";
 import { z } from "zod";
 
-import { entry } from "../db/schema";
+import { drawing, entry } from "../db/schema";
 import { ageOn } from "./age";
 import type { AppContext } from "./app-context.server";
 import { sha256Hex } from "./draw";
@@ -28,7 +28,12 @@ import { formatInZone, wallTime } from "./zoned-time";
 
 const HOUR_MS = 60 * 60 * 1000;
 export const ENTRY_LIMITS = {
-  perNetworkPerHour: 10,
+  /**
+   * Customers at the counter share the shop's Wi-Fi, so one network address can be a whole release night (60 to 150
+   * people, more for a big set). Turnstile and the per-address and per-drawing limits stop abuse; this only caps a
+   * single network flooding every drawing at once.
+   */
+  perNetworkPerHour: 500,
   perAddressPerHour: 3,
   perDrawingPerHour: 3000,
 } as const;
@@ -196,7 +201,16 @@ export async function confirmEntry(
     .get();
   if (!found) return { ok: false, error: BAD_LINK };
   if (found.confirmedAt) return { ok: true, entryId: found.id, already: true };
-  if (drawingPhase(row, now) !== "open") return { ok: false, error: "Entries have closed, so this entry can't count." };
+  const closed = { ok: false, error: "Entries have closed, so this entry can't count." } as const;
+  if (drawingPhase(row, now) !== "open") return closed;
+  // The phase check above read `row` earlier: the drawing's state is checked again in the same statement as the
+  // write, so a confirmation can't land after the close or once the draw has counted the entries.
+  const stillOpen = exists(
+    app.db
+      .select({ id: drawing.id })
+      .from(drawing)
+      .where(and(eq(drawing.id, row.id), isNull(drawing.drawnAt), gt(drawing.closesAt, new Date(now)))),
+  );
   const confirmed = await app.db
     .update(entry)
     .set({ confirmedAt: new Date(now) })
@@ -206,10 +220,19 @@ export async function confirmEntry(
         eq(entry.confirmTokenHash, tokenHash),
         isNull(entry.confirmedAt),
         gt(entry.confirmTokenExpiresAt, new Date(now)),
+        stillOpen,
       ),
     )
     .returning({ id: entry.id });
-  if (confirmed.length === 0) return { ok: false, error: BAD_LINK };
+  if (confirmed.length === 0) {
+    const current = await app.db
+      .select({ drawnAt: drawing.drawnAt, closesAt: drawing.closesAt })
+      .from(drawing)
+      .where(eq(drawing.id, row.id))
+      .get();
+    if (!current || current.drawnAt || current.closesAt.getTime() <= now) return closed;
+    return { ok: false, error: BAD_LINK };
+  }
   log.info("entry.confirmed", { drawingId: row.id });
   return { ok: true, entryId: found.id, already: false };
 }

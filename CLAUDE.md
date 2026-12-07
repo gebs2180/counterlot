@@ -32,12 +32,17 @@ and outreach wait for Zach.
 - No payment, deposit, purchase or bonus entry: the `entry` table has no column for one, and
   `test/workers/drawing-rules.test.ts` pins its columns and bans the words "raffle" and "lottery" in code and copy.
 - The draw: `app/lib/draw.ts`. The SHA-256 of the seed is public from creation; the seed is revealed at the draw,
-  and `/d/<slug>/results` lets anyone rerun it. The published method (`DRAW_METHOD`) and the code must match:
+  and `/d/<slug>/results` lets anyone rerun it. `runDraw` stores each counted entry's place (`entry.drawPosition`)
+  in the same D1 batch that claims the drawing, and the results page, the CSV, releases and outcome emails read that
+  stored order, never a recomputed one: the public check compares the rerun shuffle with it, so it can fail. The
+  claim fails if the count of confirmed entries changed while the draw ran, `confirmEntry` writes only while the
+  drawing is undrawn and before its close (in the same SQL statement), and nothing draws until `DRAW_GRACE_MS` (1
+  minute) after the close. The published method (`DRAW_METHOD`) and the code must match:
   `test/workers/draw.test.ts` pins an order from a separate implementation.
 - Pickup codes are derived from `BETTER_AUTH_SECRET` (HMAC). Rotating that secret voids every code already emailed:
   don't rotate it while a drawing is in its pickup window.
 - Cron Triggers (`workers/scheduled.ts` → `app/lib/jobs.server.ts`): every 5 minutes, draw each drawing whose
-  entries have closed (same `runDraw` as the button, whose claim lets only one draw through) and email the shop, email
+  entries closed at least a minute ago (same `runDraw` as the button, whose claim lets only one draw through) and email the shop, email
   entrants who weren't drawn their place on the backup list, and send due shop welcomes (the draw and the outcome
   emails only for drawings under rules version `AUTOMATIC_RULES_VERSION` (2) or later, which promise them); daily at 08:00 UTC, delete entrants' email, name and state `RETENTION_DAYS` (30) after a
   drawing's pickup ends (`app/lib/retention.server.ts`). Locally, trigger one with

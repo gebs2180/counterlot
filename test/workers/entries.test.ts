@@ -2,11 +2,12 @@
 import { eq } from "drizzle-orm";
 import { beforeAll, describe, expect, it } from "vitest";
 
-import { entry, formRateLimit, shop } from "~/db/schema";
+import { drawing, entry, formRateLimit, shop } from "~/db/schema";
 import { ageOn } from "~/lib/age";
 import { DAY_MS } from "~/lib/drawings";
 import { createDrawing } from "~/lib/drawings.server";
 import { AGE_REFUSAL, confirmEntry, ENTRY_LIMITS, submitEntry } from "~/lib/entries.server";
+import { clientKey } from "~/lib/rate-limit.server";
 import type { Drawing } from "~/lib/shop.server";
 import { normalizeExcluded } from "~/lib/states";
 import { wallTime } from "~/lib/zoned-time";
@@ -280,13 +281,41 @@ describe("one entry per email", () => {
 
   it("limits tries per network", async () => {
     const network = "203.0.113.200";
-    for (let i = 0; i < ENTRY_LIMITS.perNetworkPerHour; i += 1) {
-      await enter({ email: `net${i}@example.test`, name: "N", state: "OH", ...ADULT }, open, { ip: network });
-    }
+    const { app } = createAppContext();
+    // Fill the network's counter to one below the limit without hundreds of real entries.
+    const key = await clientKey(
+      new Request(APP_URL, { headers: { "cf-connecting-ip": network } }),
+      app.config.authSecret,
+      "entry",
+    );
+    await app.db
+      .insert(formRateLimit)
+      .values({ key, count: ENTRY_LIMITS.perNetworkPerHour - 1, windowStart: new Date() });
+    const ok = await enter({ email: "net-first@example.test", name: "N", state: "OH", ...ADULT }, open, {
+      ip: network,
+    });
+    expect(ok.result).toEqual({ entered: true });
     const { result } = await enter({ email: "net-last@example.test", name: "N", state: "OH", ...ADULT }, open, {
       ip: network,
     });
     expect(result).toMatchObject({ status: 429 });
+  });
+
+  it("takes a release night's crowd on the shop's Wi-Fi: 150 entries from one network to one drawing", async () => {
+    const night = await makeDrawing(-HOUR, DAY_MS);
+    const wifi = "192.0.2.77";
+    for (let i = 0; i < 150; i += 1) {
+      const { result } = await enter(
+        { email: `crowd${i}@example.test`, name: `C ${i}`, state: "OH", ...ADULT },
+        night,
+        {
+          ip: wifi,
+        },
+      );
+      expect(result, `entry ${i}`).toEqual({ entered: true });
+    }
+    const rows = await createAppContext().app.db.select().from(entry).where(eq(entry.drawingId, night.id));
+    expect(rows).toHaveLength(150);
   });
 
   it("says so when the confirmation email can't be sent", async () => {
@@ -312,6 +341,30 @@ describe("confirming", () => {
     const { app } = createAppContext();
     expect(await confirmEntry(app, open, "f".repeat(64))).toMatchObject({ ok: false });
     expect(await confirmEntry(app, closed, tokenFrom(sent[0]?.text ?? ""))).toMatchObject({ ok: false });
+  });
+
+  it("refuses to confirm once the drawing has been drawn, even from a page that loaded while it was open", async () => {
+    const row = await makeDrawing(-HOUR, DAY_MS);
+    const { sent } = await enter({ email: "racer@example.test", name: "R", state: "OH", ...ADULT }, row);
+    const { app } = createAppContext();
+    // The draw claimed the drawing after `row` was read: confirmEntry's phase check still sees it open.
+    await app.db.update(drawing).set({ drawnAt: new Date() }).where(eq(drawing.id, row.id));
+    const result = await confirmEntry(app, row, tokenFrom(sent[0]?.text ?? ""));
+    expect(result).toEqual({ ok: false, error: "Entries have closed, so this entry can't count." });
+    expect((await entriesFor("racer@example.test", row))[0]?.confirmedAt).toBeNull();
+  });
+
+  it("refuses to confirm once the stored close has passed, whatever the stale row says", async () => {
+    const row = await makeDrawing(-HOUR, DAY_MS);
+    const { sent } = await enter({ email: "stale@example.test", name: "S", state: "OH", ...ADULT }, row);
+    const { app } = createAppContext();
+    await app.db
+      .update(drawing)
+      .set({ closesAt: new Date(Date.now() - 1000) })
+      .where(eq(drawing.id, row.id));
+    const result = await confirmEntry(app, row, tokenFrom(sent[0]?.text ?? ""));
+    expect(result).toMatchObject({ ok: false });
+    expect((await entriesFor("stale@example.test", row))[0]?.confirmedAt).toBeNull();
   });
 
   it("refuses to confirm once entries have closed", async () => {

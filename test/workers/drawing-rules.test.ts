@@ -30,6 +30,7 @@ describe("free entry, enforced by the data model", () => {
         "confirmTokenHash",
         "confirmTokenExpiresAt",
         "confirmedAt",
+        "drawPosition",
         "winStatus",
         "pickupCodeHash",
         "pickupDeadline",

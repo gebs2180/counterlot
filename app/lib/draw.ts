@@ -72,15 +72,23 @@ export async function drawOrder(seed: string, entryIds: readonly string[]): Prom
 
 export type DrawCheck = { ok: true } | { ok: false; problem: string };
 
-/** What anyone can do with a results page: check the seed against the hash, then rerun the shuffle. */
+/**
+ * What anyone can do with a results page: check the seed against the hash, then shuffle the entry ids with it and
+ * compare with the order the server stored at the draw (`publishedOrder`). `entryIds` may come in any order (the
+ * shuffle sorts them first); pass `entryCount`, the count recorded at the draw, to also check no entry is missing.
+ */
 export async function checkDraw(input: {
   seedHash: string;
   seed: string;
   entryIds: readonly string[];
   publishedOrder: readonly string[];
+  entryCount?: number | null;
 }): Promise<DrawCheck> {
   if ((await sha256Hex(input.seed)) !== input.seedHash) {
     return { ok: false, problem: "The seed doesn't match the hash published before the drawing opened." };
+  }
+  if (input.entryCount != null && input.entryCount !== input.publishedOrder.length) {
+    return { ok: false, problem: "The order doesn't list every entry counted at the draw." };
   }
   const order = await drawOrder(input.seed, input.entryIds);
   const same = order.length === input.publishedOrder.length && order.every((id, i) => id === input.publishedOrder[i]);

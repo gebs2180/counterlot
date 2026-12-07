@@ -271,6 +271,111 @@ describe("the draw", () => {
     expect(sent).toHaveLength(2);
   });
 
+  it("stores the order at the draw; later rows can't change it, and the public check catches a changed record", async () => {
+    const row = await closedDrawing({ quantity: 2, confirmed: 6 });
+    const { mail } = mailContext();
+    await runDraw(mail, row);
+    const stored = await mail.db
+      .select({ id: entry.id, position: entry.drawPosition, winStatus: entry.winStatus })
+      .from(entry)
+      .where(and(eq(entry.drawingId, row.id), isNotNull(entry.drawPosition)));
+    expect(stored.map((r) => r.position).sort((a, b) => (a ?? 0) - (b ?? 0))).toEqual([0, 1, 2, 3, 4, 5]);
+    expect(stored.filter((r) => r.winStatus === "won").every((r) => (r.position ?? 99) < 2)).toBe(true);
+
+    const { context } = createAppContext();
+    const args = () => routeArgs(get(`/d/${row.slug}/results`), context, { slug: row.slug });
+    const before = await results.loader(args());
+    const check = (page: typeof before) =>
+      checkDraw({
+        seedHash: page.drawing.seedHash,
+        seed: page.drawing.seed ?? "",
+        entryIds: page.result?.entryIds ?? [],
+        publishedOrder: page.result?.order ?? [],
+        entryCount: page.drawing.entryCount,
+      });
+    expect(before.result?.recorded).toBe(true);
+    expect(await check(before)).toEqual({ ok: true });
+
+    // A confirmed entry that appears after the draw (it can't, but if it did) doesn't move anyone.
+    await mail.db.insert(entry).values({
+      drawingId: row.id,
+      email: `late-${row.slug}@example.test`,
+      name: "Late",
+      state: "OH",
+      confirmedAt: new Date(row.closesAt.getTime() - 1),
+    });
+    expect((await results.loader(args())).result?.order).toEqual(before.result?.order);
+
+    // Tamper with the stored record: swap the first two positions. The page shows it, and the check fails.
+    const [first, second] = before.result?.order ?? [];
+    if (!first || !second) throw new Error("no order");
+    await mail.db.batch([
+      mail.db.update(entry).set({ drawPosition: -1 }).where(eq(entry.id, first)),
+      mail.db.update(entry).set({ drawPosition: 0 }).where(eq(entry.id, second)),
+      mail.db.update(entry).set({ drawPosition: 1 }).where(eq(entry.id, first)),
+    ]);
+    const tampered = await results.loader(args());
+    expect(tampered.result?.order.slice(0, 2)).toEqual([second, first]);
+    expect(await check(tampered)).toEqual({ ok: false, problem: "Rerunning the shuffle gives a different order." });
+
+    // A record that drops an entry fails too.
+    expect(
+      await checkDraw({
+        seedHash: row.seedHash,
+        seed: row.seed,
+        entryIds: before.result?.entryIds.slice(1) ?? [],
+        publishedOrder: before.result?.order.filter((id) => id !== before.result?.entryIds[0]) ?? [],
+        entryCount: 6,
+      }),
+    ).toMatchObject({ ok: false });
+  });
+
+  it("waits a minute after the close before drawing", async () => {
+    const row = await closedDrawing({ quantity: 1, confirmed: 2 });
+    const { mail } = mailContext();
+    const outcome = await runDraw(mail, row, row.closesAt.getTime() + 30 * 1000);
+    expect(outcome).toMatchObject({ ok: false, error: expect.stringContaining("a minute") as unknown });
+    expect((await reload(row.id)).drawnAt).toBeNull();
+  });
+
+  it("refuses to claim the drawing when an entry is confirmed while the draw runs, then draws it next time", async () => {
+    const row = await closedDrawing({ quantity: 1, confirmed: 3 });
+    const { mail } = mailContext();
+    const db = mail.db;
+    // Confirm one more entry between runDraw reading the entries and its batch (the old race).
+    const racing = new Proxy(db, {
+      get(target, property, receiver) {
+        if (property !== "batch") return Reflect.get(target, property, receiver) as unknown;
+        return async (queries: Parameters<typeof db.batch>[0]) => {
+          await db.insert(entry).values({
+            drawingId: row.id,
+            email: `racer-${row.slug}@example.test`,
+            name: "Racer",
+            state: "OH",
+            confirmedAt: new Date(row.closesAt.getTime() - 1),
+          });
+          return db.batch(queries);
+        };
+      },
+    });
+    const outcome = await runDraw({ ...mail, db: racing }, row);
+    expect(outcome).toEqual({ ok: false, error: "Entries changed while the draw ran. Try again in a minute." });
+    const after = await reload(row.id);
+    expect(after.drawnAt).toBeNull();
+    expect(
+      await db
+        .select()
+        .from(entry)
+        .where(and(eq(entry.drawingId, row.id), isNotNull(entry.drawPosition))),
+    ).toHaveLength(0);
+
+    expect(await runDraw(mail, after)).toMatchObject({ ok: true, entries: 4 });
+    const page = await results.loader(
+      routeArgs(get(`/d/${row.slug}/results`), createAppContext().context, { slug: row.slug }),
+    );
+    expect(page.result?.order).toHaveLength(4);
+  });
+
   it("lets two draws race, and only one wins", async () => {
     const row = await closedDrawing({ quantity: 1, confirmed: 3 });
     const first = mailContext();
