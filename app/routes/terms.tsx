@@ -3,7 +3,14 @@
  * terms change in substance, bump TERMS_VERSION: every shop then accepts again before its next drawing.
  */
 import { TextLink } from "~/components/text-link";
-import { ALTERNATE_PICKUP_DAYS, MIN_AGE, PRICE_NOTE, RETENTION_DAYS, TERMS_VERSION } from "~/lib/drawings";
+import {
+  ALTERNATE_PICKUP_DAYS,
+  MIN_AGE,
+  PRICE_NOTE,
+  RELEASE_DAYS_AFTER_PICKUP,
+  RETENTION_DAYS,
+  TERMS_VERSION,
+} from "~/lib/drawings";
 import { site } from "~/lib/site";
 import { ALWAYS_EXCLUDED, stateNames } from "~/lib/states";
 import { PRIVACY_EMAIL } from "~/lib/waitlist";
@@ -40,7 +47,7 @@ const SECTIONS: { heading: string; paragraphs: string[] }[] = [
   {
     heading: "Pickup",
     paragraphs: [
-      `At pickup, check the winner's code on the counter page and a photo ID showing the entered name and age ${MIN_AGE} or older. After a win's pickup deadline you may release it; the next alternate then has ${ALTERNATE_PICKUP_DAYS} days.`,
+      `At pickup, check the winner's code on the counter page and a photo ID showing the entered name and age ${MIN_AGE} or older. After a win's pickup deadline, and until ${RELEASE_DAYS_AFTER_PICKUP} days after pickup ends, you may release it; the next alternate then has ${ALTERNATE_PICKUP_DAYS} days.`,
     ],
   },
   {

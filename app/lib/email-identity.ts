@@ -27,3 +27,15 @@ export function normalizeEmail(email: string): string {
   // An address that is all tag ("+x@shop.test") keeps its full spelling rather than becoming "@shop.test".
   return local ? `${local}@${domain}` : lower;
 }
+
+/**
+ * A name as the shop's duplicate check compares it: accents, case, punctuation and spaces don't matter, so
+ * "José  O'Neil", "jose oneil" and "Jose O Neil" match, and so do "Mary-Ann" and "Mary Ann". Only for flagging entries to the shop; nothing is refused on it.
+ */
+export function normalizeName(name: string): string {
+  return name
+    .normalize("NFKD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]/gu, "");
+}

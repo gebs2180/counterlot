@@ -23,6 +23,7 @@ const local = {
 
 const production = {
   ...local,
+  PICKUP_CODE_SECRET: "p".repeat(32),
   APP_ENV: "production",
   APP_URL: "https://app.example.com",
   EMAIL_FROM: "App <noreply@example.com>",
@@ -152,6 +153,27 @@ describe("parseConfig", () => {
         expect.stringContaining("STRIPE_WEBHOOK_SECRET is missing"),
       ]),
     );
+  });
+
+  it("requires PICKUP_CODE_SECRET once deployed, says who sets it, and keeps it apart from the auth secret", () => {
+    const deployed = { ...production, PICKUP_CODE_SECRET: "p".repeat(32) };
+    expect(parseConfig(deployed).pickupCodeSecret).toBe("p".repeat(32));
+    expect(problemsFor({ ...deployed, PICKUP_CODE_SECRET: "" })).toEqual([
+      expect.stringContaining("PICKUP_CODE_SECRET is missing: Zach sets it"),
+    ]);
+    expect(problemsFor({ ...deployed, PICKUP_CODE_SECRET: "" })[0]).toContain(
+      "wrangler secret put PICKUP_CODE_SECRET --config wrangler.jsonc --env production",
+    );
+    expect(problemsFor({ ...deployed, PICKUP_CODE_SECRET: "short" })).toEqual([
+      expect.stringContaining("at least 32 characters"),
+    ]);
+    expect(problemsFor({ ...deployed, PICKUP_CODE_SECRET: deployed.BETTER_AUTH_SECRET })).toEqual([
+      expect.stringContaining("different value from BETTER_AUTH_SECRET"),
+    ]);
+    // Locally it may stay empty: a stand-in derived from the auth secret, never the auth secret itself.
+    const config = parseConfig(local);
+    expect(config.pickupCodeSecret).not.toBe(config.authSecret);
+    expect(config.pickupCodeSecret.length).toBeGreaterThanOrEqual(32);
   });
 
   it("requires APP_URL to be a bare origin, and localhost for local", () => {

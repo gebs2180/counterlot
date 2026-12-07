@@ -1,5 +1,5 @@
 /**
- * A printable counter sign for one drawing: the product, the dates, "Free to enter, one entry per person" and a QR
+ * A printable counter sign for one drawing: the product, the dates, "Free to enter, one entry per person and email" and a QR
  * code for the public entry page, laid out for letter paper. Shop accounts only, own drawings only. The QR code is
  * drawn here (app/lib/qr.ts); nothing goes to a QR service.
  */
@@ -59,7 +59,7 @@ export default function CounterSign({ loaderData }: Route.ComponentProps) {
       <article className="mx-auto flex w-full max-w-[7.5in] flex-col items-center gap-6 rounded-xl border border-border p-8 text-center print:rounded-none print:border-0 print:p-0">
         <p className="text-lg font-medium text-muted-foreground">Release drawing at {sign.shopName}</p>
         <h1 className="text-5xl leading-tight font-semibold tracking-tight text-balance">{sign.productName}</h1>
-        <p className="text-3xl font-semibold">Free to enter, one entry per person</p>
+        <p className="text-3xl font-semibold">Free to enter, one entry per person and email</p>
 
         <svg
           role="img"

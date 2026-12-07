@@ -4,13 +4,17 @@ import { describe, expect, it } from "vitest";
 
 import { drawing, entry, shop } from "~/db/schema";
 import { checkDraw, drawOrder } from "~/lib/draw";
-import { ALTERNATE_PICKUP_DAYS, DAY_MS, TERMS_VERSION } from "~/lib/drawings";
+import { ALTERNATE_PICKUP_DAYS, DAY_MS, RELEASE_DAYS_AFTER_PICKUP, TERMS_VERSION } from "~/lib/drawings";
 import {
   createDrawing,
   drawResult,
   lookupPickup,
   markPickedUp,
   parseDrawing,
+  pickupCodeFor,
+  pickupCodeHash,
+  PICKUP_CODE_VERSION,
+  pickupSecrets,
   releaseWin,
   resultRows,
   resultsCsv,
@@ -84,7 +88,7 @@ async function closedDrawing(options: { quantity?: number; confirmed?: number; p
 function mailContext(fail = false) {
   const { app } = createAppContext();
   const { mailer, sent } = recordingMailer({ fail });
-  return { mail: { db: app.db, secret: app.config.authSecret, appUrl: app.config.appUrl, mailer }, sent };
+  return { mail: { db: app.db, secrets: pickupSecrets(app.config), appUrl: app.config.appUrl, mailer }, sent };
 }
 
 const codeFrom = (text: string) => /pickup code: ([A-Z0-9]{4}-[A-Z0-9]{4})/.exec(text)?.[1] ?? "";
@@ -470,6 +474,91 @@ describe("pickup and release", () => {
       ok: true,
       offeredTo: null,
     });
+  });
+
+  it("derives new codes from PICKUP_CODE_SECRET, and keeps codes issued under the old secret working", async () => {
+    const { mail, sent } = mailContext();
+    expect(mail.secrets.current).not.toBe(mail.secrets.legacy);
+
+    // Drawn after the change: the code comes from PICKUP_CODE_SECRET, not BETTER_AUTH_SECRET.
+    const fresh = await closedDrawing({ quantity: 1, confirmed: 2 });
+    await runDraw(mail, fresh);
+    const freshDrawn = await reload(fresh.id);
+    expect(freshDrawn.pickupCodeVersion).toBe(PICKUP_CODE_VERSION);
+    const [freshWinner] = (await drawResult(mail.db, freshDrawn)).order;
+    const freshCode = codeFrom(sent[0]?.text ?? "");
+    expect(freshCode.replace("-", "")).toBe(await pickupCodeFor(mail.secrets.current, freshWinner as string));
+    expect(freshCode.replace("-", "")).not.toBe(await pickupCodeFor(mail.secrets.legacy, freshWinner as string));
+
+    // Drawn before the change: a version-1 drawing whose winner holds a code from BETTER_AUTH_SECRET.
+    const old = await closedDrawing({ quantity: 1, confirmed: 3 });
+    await runDraw(mail, old);
+    const { order } = await drawResult(mail.db, await reload(old.id));
+    const [winner, alternate] = order as [string, string];
+    const oldCode = await pickupCodeFor(mail.secrets.legacy, winner);
+    await mail.db.update(drawing).set({ pickupCodeVersion: 1 }).where(eq(drawing.id, old.id));
+    await mail.db
+      .update(entry)
+      .set({ pickupCodeHash: await pickupCodeHash(mail.secrets.legacy, old.id, oldCode) })
+      .where(eq(entry.id, winner));
+    const oldDrawn = await reload(old.id);
+    expect(await lookupPickup(mail, oldDrawn, oldCode)).toMatchObject({ ok: true, entryId: winner });
+
+    // A code for one of its alternates sent after the change also comes from the old secret, like the rest.
+    const before = sent.length;
+    await releaseWin(mail, oldDrawn, winner, oldDrawn.pickupEndsAt.getTime() + 1);
+    const alternateCode = codeFrom(sent[before]?.text ?? "");
+    expect(alternateCode.replace("-", "")).toBe(await pickupCodeFor(mail.secrets.legacy, alternate));
+    expect(await lookupPickup(mail, oldDrawn, alternateCode)).toMatchObject({ ok: true, entryId: alternate });
+  });
+
+  it("refuses a release more than 7 days after pickup ends, with a message for the shop", async () => {
+    const a = await ownerA;
+    const row = await closedDrawing({ quantity: 1, confirmed: 2, pickupEndedDaysAgo: RELEASE_DAYS_AFTER_PICKUP + 1 });
+    await runDraw(mailContext().mail, row, row.closesAt.getTime() + HOUR);
+    const { order } = await drawResult(createAppContext().app.db, await reload(row.id));
+    const { context } = createAppContext();
+    const params = { id: row.id };
+    const page = await detail.loader(routeArgs(get(`/shop/drawings/${row.id}`, a.cookie), context, params));
+    expect(page.drawing.releaseOpen).toBe(false);
+    expect(page.winners[0]?.canRelease).toBe(false);
+    const refused = await detail.action(
+      routeArgs(
+        post(`/shop/drawings/${row.id}`, { intent: "release", entryId: order[0] ?? "" }, a.cookie),
+        context,
+        params,
+      ),
+    );
+    expect(refused).toMatchObject({
+      init: { status: 409 },
+      data: { error: expect.stringContaining("only until 7 days after pickup ends") as string },
+    });
+  });
+
+  it("flags entries that share a name, however it's spelled, in the shop's list and CSV", async () => {
+    const a = await ownerA;
+    const row = await closedDrawing({ quantity: 1, confirmed: 4 });
+    const { app, context } = createAppContext();
+    const set = (i: number, name: string) =>
+      app.db
+        .update(entry)
+        .set({ name })
+        .where(eq(entry.email, `e${i}-${row.slug}@example.test`));
+    await set(0, "José  O'Neil");
+    await set(1, "jose oneil");
+    await set(2, "JOSE O'NEIL");
+    await runDraw(mailContext().mail, row);
+    const rows = await resultRows(app.db, await reload(row.id));
+    const byName = (name: string) => rows.find((r) => r.name === name)?.sameName;
+    expect(byName("José  O'Neil")).toBe(2);
+    expect(byName("jose oneil")).toBe(2);
+    expect(byName("Entrant 3")).toBe(0);
+    expect(resultsCsv(rows)).toContain('"entries_with_same_name"');
+    expect(resultsCsv(rows)).toContain('"3"\r\n');
+
+    const page = await detail.loader(routeArgs(get(`/shop/drawings/${row.id}`, a.cookie), context, { id: row.id }));
+    expect(page.counts.sharingAName).toBe(3);
+    expect(page.winners[0]?.sameName).toBe(rows[0]?.sameName);
   });
 
   it("exports every counted entry in draw order, defused for spreadsheets", async () => {

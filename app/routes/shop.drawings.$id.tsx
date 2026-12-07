@@ -11,12 +11,20 @@ import { TextLink } from "~/components/text-link";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { getApp } from "~/lib/app-context.server";
-import { AUTOMATIC_RULES_VERSION, drawingPhase, PHASE_LABEL } from "~/lib/drawings";
+import {
+  AUTOMATIC_RULES_VERSION,
+  drawingPhase,
+  PHASE_LABEL,
+  RELEASE_DAYS_AFTER_PICKUP,
+  releaseClosesAt,
+  RETENTION_DAYS,
+} from "~/lib/drawings";
 import {
   deleteDrawing,
   entryCounts,
   formValues,
   parseDrawing,
+  pickupSecrets,
   releaseWin,
   resultRows,
   runDraw,
@@ -47,6 +55,7 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
   const now = Date.now();
   const phase = drawingPhase(row, now);
   const rows = await resultRows(db, row);
+  const releaseOpen = now <= releaseClosesAt(row).getTime();
   const when = (date: Date | null) => (date ? formatInZone(date, row.timeZone) : null);
   const local = (date: Date) => toLocalInput(date, row.timeZone);
   return {
@@ -60,6 +69,8 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
       entryCount: row.entryCount,
       // Drawn by the 5-minute cron at close unless the shop draws first (app/lib/jobs.server.ts).
       drawsItself: row.rulesVersion >= AUTOMATIC_RULES_VERSION,
+      releaseOpen,
+      releaseClosesAt: formatInZone(releaseClosesAt(row), row.timeZone),
     },
     publicUrl: `${config.appUrl}/d/${row.slug}`,
     phase,
@@ -84,7 +95,9 @@ export async function loader({ request, params, context }: Route.LoaderArgs) {
         status: r.winStatus,
         deadline: when(r.pickupDeadline),
         emailed: r.notifiedAt !== null,
-        canRelease: r.winStatus === "won" && r.pickupDeadline !== null && r.pickupDeadline.getTime() <= now,
+        sameName: r.sameName,
+        canRelease:
+          releaseOpen && r.winStatus === "won" && r.pickupDeadline !== null && r.pickupDeadline.getTime() <= now,
       })),
   };
 }
@@ -98,7 +111,7 @@ export async function action({ request, params, context }: Route.ActionArgs) {
   const app = getApp(context);
   const mail = {
     db: app.db,
-    secret: app.config.authSecret,
+    secrets: pickupSecrets(app.config),
     appUrl: app.config.appUrl,
     mailer: createMailer(app.config, site.name),
   };
@@ -214,6 +227,16 @@ export default function ShopDrawing({ loaderData, actionData }: Route.ComponentP
             {drawing.entryCount ?? counts.confirmed}
             {phase === "open" || phase === "scheduled" ? ` (and ${counts.unconfirmed} waiting for confirmation)` : null}
           </dd>
+          {counts.sharingAName > 0 ? (
+            <>
+              <dt className="font-medium">Same name</dt>
+              <dd>
+                {counts.sharingAName} confirmed entries share a name with another entry. One person entering from
+                several email addresses breaks the rules: check the photo ID at pickup, and see the CSV&apos;s
+                &ldquo;entries_with_same_name&rdquo; column.
+              </dd>
+            </>
+          ) : null}
         </dl>
         {drawing.purged ? (
           <p className="text-sm text-muted-foreground">Entrants&apos; personal data has been deleted, as promised.</p>
@@ -280,6 +303,13 @@ export default function ShopDrawing({ loaderData, actionData }: Route.ComponentP
               </Button>
             </Form>
           ) : null}
+          {!drawing.purged && winners.some((winner) => winner.status === "won") ? (
+            <p className="text-sm text-muted-foreground">
+              {drawing.releaseOpen
+                ? `You can release a win nobody picked up until ${drawing.releaseClosesAt}.`
+                : `Wins can no longer be released: that ended ${RELEASE_DAYS_AFTER_PICKUP} days after pickup, so entrants' details can be deleted ${RETENTION_DAYS} days after pickup ends, as promised.`}
+            </p>
+          ) : null}
           {winners.length === 0 ? (
             <p className="text-muted-foreground">Nobody confirmed an entry, so there are no winners.</p>
           ) : (
@@ -295,6 +325,12 @@ export default function ShopDrawing({ loaderData, actionData }: Route.ComponentP
                       {winner.status === "won" && winner.deadline ? `, until ${winner.deadline}` : ""}
                       {winner.status === "won" && !winner.emailed ? " · not emailed yet" : ""}
                     </p>
+                    {winner.sameName > 0 ? (
+                      <p className="font-medium text-destructive">
+                        Same name as {winner.sameName} other {winner.sameName === 1 ? "entry" : "entries"}: check
+                        it&apos;s not one person entering twice.
+                      </p>
+                    ) : null}
                   </div>
                   {winner.canRelease && !drawing.purged ? (
                     <Form

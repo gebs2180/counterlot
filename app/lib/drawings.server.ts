@@ -20,8 +20,13 @@ import {
   PICKUP_CODE_ALPHABET,
   RULES_VERSION,
   formatPickupCode,
+  RELEASE_DAYS_AFTER_PICKUP,
+  releaseClosesAt,
+  RETENTION_DAYS,
 } from "./drawings";
+import type { AppConfig } from "./config.server";
 import { BATCH_LIMIT, type Mailer } from "./email.server";
+import { normalizeName } from "./email-identity";
 import { log, serializeError } from "./log.server";
 import type { Drawing, Shop } from "./shop.server";
 import { normalizeExcluded } from "./states";
@@ -53,8 +58,30 @@ async function hmac(secret: string, text: string): Promise<Uint8Array> {
 
 const toHex = (bytes: Uint8Array) => Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
 
+/** The pickup-code version runDraw gives a drawing: codes from PICKUP_CODE_SECRET (drawing.pickupCodeVersion). */
+export const PICKUP_CODE_VERSION = 2;
+
+/** The secrets pickup codes come from: `current` is PICKUP_CODE_SECRET, `legacy` the old BETTER_AUTH_SECRET. */
+export interface PickupSecrets {
+  current: string;
+  legacy: string;
+}
+
+export function pickupSecrets(config: Pick<AppConfig, "pickupCodeSecret" | "authSecret">): PickupSecrets {
+  return { current: config.pickupCodeSecret, legacy: config.authSecret };
+}
+
 /**
- * An entry's pickup code. Derived from the app secret and the entry id, so sending the email again gives the same
+ * The secret for this drawing's codes. Drawings drawn before PICKUP_CODE_SECRET existed (version 1) keep
+ * BETTER_AUTH_SECRET, so the codes their winners already hold still match at the counter, and a code sent later to
+ * one of their alternates comes from the same secret as the rest. Rotating BETTER_AUTH_SECRET voids only those.
+ */
+export function pickupSecretFor(secrets: PickupSecrets, row: Pick<Drawing, "pickupCodeVersion">): string {
+  return row.pickupCodeVersion >= PICKUP_CODE_VERSION ? secrets.current : secrets.legacy;
+}
+
+/**
+ * An entry's pickup code. Derived from the drawing's pickup secret (pickupSecretFor) and the entry id, so sending the email again gives the same
  * code. Bytes that would bias the choice of letter are skipped.
  */
 export async function pickupCodeFor(secret: string, entryId: string): Promise<string> {
@@ -266,11 +293,20 @@ export async function drawResult(db: Database, row: Drawing): Promise<DrawResult
 }
 
 export type DrawOutcome =
-  { ok: true; entries: number; winners: number; emailed: number; emailFailed: boolean } | { ok: false; error: string };
+  | {
+      ok: true;
+      entries: number;
+      winners: number;
+      emailed: number;
+      emailFailed: boolean;
+      /** Why the pickup emails failed, for the admin alert (app/lib/alerts.server.ts). */
+      emailError?: unknown;
+    }
+  | { ok: false; error: string };
 
 export interface MailContext {
   db: Database;
-  secret: string;
+  secrets: PickupSecrets;
   appUrl: string;
   mailer: Mailer;
 }
@@ -329,7 +365,12 @@ export async function runDraw(app: MailContext, row: Drawing, now = Date.now()):
   await app.db.batch([
     app.db
       .update(drawing)
-      .set({ drawnAt: new Date(now), drawRunId: runId, entryCount: order.length })
+      .set({
+        drawnAt: new Date(now),
+        drawRunId: runId,
+        entryCount: order.length,
+        pickupCodeVersion: PICKUP_CODE_VERSION,
+      })
       .where(and(eq(drawing.id, row.id), isNull(drawing.drawnAt), stillCounted)),
     ...positions,
     ...chunks(winnerIds, PARAMS_PER_STATEMENT).map((ids) =>
@@ -351,8 +392,19 @@ export async function runDraw(app: MailContext, row: Drawing, now = Date.now()):
   }
   log.info("drawing.drawn", { drawingId: row.id, entries: order.length, winners });
 
-  const sent = await sendPickupEmails(app, { ...row, drawnAt: new Date(now) }, now);
-  return { ok: true, entries: order.length, winners, emailed: sent.sent, emailFailed: sent.failed };
+  const sent = await sendPickupEmails(
+    app,
+    { ...row, drawnAt: new Date(now), pickupCodeVersion: PICKUP_CODE_VERSION },
+    now,
+  );
+  return {
+    ok: true,
+    entries: order.length,
+    winners,
+    emailed: sent.sent,
+    emailFailed: sent.failed,
+    emailError: sent.error,
+  };
 }
 
 /**
@@ -363,7 +415,7 @@ export async function sendPickupEmails(
   app: MailContext,
   row: Drawing,
   now = Date.now(),
-): Promise<{ sent: number; failed: boolean }> {
+): Promise<{ sent: number; failed: boolean; error?: unknown }> {
   const due = await app.db
     .select({ id: entry.id, email: entry.email, pickupDeadline: entry.pickupDeadline })
     .from(entry)
@@ -371,12 +423,13 @@ export async function sendPickupEmails(
       and(eq(entry.drawingId, row.id), eq(entry.winStatus, "won"), isNull(entry.notifiedAt), isNotNull(entry.email)),
     )
     .orderBy(asc(entry.id));
+  const secret = pickupSecretFor(app.secrets, row);
   let sent = 0;
   for (const batch of chunks(due, BATCH_LIMIT)) {
     const prepared = await Promise.all(
       batch.map(async (winner) => {
-        const code = await pickupCodeFor(app.secret, winner.id);
-        return { ...winner, code, hash: await pickupCodeHash(app.secret, row.id, code) };
+        const code = await pickupCodeFor(secret, winner.id);
+        return { ...winner, code, hash: await pickupCodeHash(secret, row.id, code) };
       }),
     );
     // Store the code hashes first, so a code that arrives always works at the counter.
@@ -413,7 +466,7 @@ export async function sendPickupEmails(
       );
     } catch (error) {
       log.error("drawing.pickup_email_failed", { drawingId: row.id, error: serializeError(error) });
-      return { sent, failed: true };
+      return { sent, failed: true, error };
     }
     await runBatch(
       app.db,
@@ -439,7 +492,8 @@ export type ReleaseOutcome =
 
 /**
  * Releases a win that wasn't picked up by its deadline and offers it to the next alternate who hasn't had an offer,
- * with ALTERNATE_PICKUP_DAYS to pick up.
+ * with ALTERNATE_PICKUP_DAYS to pick up. Refused once RELEASE_DAYS_AFTER_PICKUP have passed since pickup ended, so
+ * every deadline is over well before entrants' data is deleted RETENTION_DAYS after pickup ends.
  */
 export async function releaseWin(
   app: MailContext,
@@ -448,6 +502,12 @@ export async function releaseWin(
   now = Date.now(),
 ): Promise<ReleaseOutcome> {
   if (!row.drawnAt || row.purgedAt) return { ok: false, error: "There's nothing to release in this drawing." };
+  if (now > releaseClosesAt(row).getTime()) {
+    return {
+      ok: false,
+      error: `Wins can be released only until ${RELEASE_DAYS_AFTER_PICKUP} days after pickup ends, because entrants' details are deleted ${RETENTION_DAYS} days after it ends. This win stays unclaimed.`,
+    };
+  }
   const released = await app.db
     .update(entry)
     .set({ winStatus: "released" })
@@ -503,7 +563,7 @@ export type CounterLookup =
 const PICKUP_NOT_STARTED = "Pickup hasn't started yet.";
 const NO_MATCH = "That code doesn't match a win in this drawing. Check it and try again.";
 
-async function findByCode(app: Pick<MailContext, "db" | "secret">, row: Drawing, code: string) {
+async function findByCode(app: Pick<MailContext, "db" | "secrets">, row: Drawing, code: string) {
   const normalized = normalizePickupCode(code);
   if (normalized.length !== 8) return undefined;
   return app.db
@@ -512,7 +572,7 @@ async function findByCode(app: Pick<MailContext, "db" | "secret">, row: Drawing,
     .where(
       and(
         eq(entry.drawingId, row.id),
-        eq(entry.pickupCodeHash, await pickupCodeHash(app.secret, row.id, normalized)),
+        eq(entry.pickupCodeHash, await pickupCodeHash(pickupSecretFor(app.secrets, row), row.id, normalized)),
         inArray(entry.winStatus, ["won", "picked_up"]),
       ),
     )
@@ -520,7 +580,7 @@ async function findByCode(app: Pick<MailContext, "db" | "secret">, row: Drawing,
 }
 
 export async function lookupPickup(
-  app: Pick<MailContext, "db" | "secret">,
+  app: Pick<MailContext, "db" | "secrets">,
   row: Drawing,
   code: string,
   now = Date.now(),
@@ -540,7 +600,7 @@ export async function lookupPickup(
 }
 
 export async function markPickedUp(
-  app: Pick<MailContext, "db" | "secret">,
+  app: Pick<MailContext, "db" | "secrets">,
   row: Drawing,
   code: string,
   now = Date.now(),
@@ -572,7 +632,25 @@ export interface ResultRow {
   pickupDeadline: Date | null;
   notifiedAt: Date | null;
   pickedUpAt: Date | null;
+  /**
+   * How many other counted entries have the same name (normalizeName). One person can enter from several email
+   * addresses; the rules void that, and this is how the shop sees it. Zero once names are deleted.
+   */
+  sameName: number;
 }
+
+/** How many times each normalized name occurs; a missing (deleted) name counts nowhere. */
+function nameCounts(names: readonly (string | null | undefined)[]): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const name of names) {
+    const key = name ? normalizeName(name) : "";
+    if (key) counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  return counts;
+}
+
+const othersNamed = (counts: Map<string, number>, name: string | null | undefined) =>
+  name ? Math.max(0, (counts.get(normalizeName(name)) ?? 0) - 1) : 0;
 
 /** Every counted entry in draw order, with what the shop needs. Shop only: it has personal data. */
 export async function resultRows(db: Database, row: Drawing): Promise<ResultRow[]> {
@@ -586,6 +664,7 @@ export async function resultRows(db: Database, row: Drawing): Promise<ResultRow[
         .where(and(eq(entry.drawingId, row.id), isNotNull(entry.confirmedAt)))
     ).map((found) => [found.id, found]),
   );
+  const counts = nameCounts(order.map((entryId) => details.get(entryId)?.name));
   return order.map((entryId, index) => {
     const found = details.get(entryId);
     return {
@@ -599,6 +678,7 @@ export async function resultRows(db: Database, row: Drawing): Promise<ResultRow[
       pickupDeadline: found?.pickupDeadline ?? null,
       notifiedAt: found?.notifiedAt ?? null,
       pickedUpAt: found?.pickedUpAt ?? null,
+      sameName: othersNamed(counts, found?.name),
     };
   });
 }
@@ -623,6 +703,7 @@ export function resultsCsv(rows: readonly ResultRow[]): string {
       "pickup_deadline_utc",
       "emailed_at_utc",
       "picked_up_at_utc",
+      "entries_with_same_name",
     ],
     ...rows.map((r) => [
       String(r.position),
@@ -635,6 +716,7 @@ export function resultsCsv(rows: readonly ResultRow[]): string {
       iso(r.pickupDeadline),
       iso(r.notifiedAt),
       iso(r.pickedUpAt),
+      r.sameName > 0 ? String(r.sameName + 1) : "",
     ]),
   ];
   return `\uFEFF${lines.map((cells) => cells.map(csvCell).join(",")).join("\r\n")}\r\n`;
@@ -643,10 +725,19 @@ export function resultsCsv(rows: readonly ResultRow[]): string {
 /** Counts for the shop's drawing page. */
 export async function entryCounts(db: Database, drawingId: string) {
   const rows = await db
-    .select({ confirmedAt: entry.confirmedAt, winStatus: entry.winStatus, notifiedAt: entry.notifiedAt })
+    .select({
+      confirmedAt: entry.confirmedAt,
+      winStatus: entry.winStatus,
+      notifiedAt: entry.notifiedAt,
+      name: entry.name,
+    })
     .from(entry)
     .where(eq(entry.drawingId, drawingId));
+  const confirmed = rows.filter((r) => r.confirmedAt);
+  const counts = nameCounts(confirmed.map((r) => r.name));
   return {
+    /** Confirmed entries whose name another confirmed entry shares. */
+    sharingAName: confirmed.filter((r) => othersNamed(counts, r.name) > 0).length,
     confirmed: rows.filter((r) => r.confirmedAt).length,
     unconfirmed: rows.filter((r) => !r.confirmedAt).length,
     waitingForEmail: rows.filter((r) => r.winStatus === "won" && !r.notifiedAt).length,

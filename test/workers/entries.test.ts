@@ -6,7 +6,7 @@ import { drawing, entry, formRateLimit, shop } from "~/db/schema";
 import { ageOn } from "~/lib/age";
 import { DAY_MS } from "~/lib/drawings";
 import { createDrawing } from "~/lib/drawings.server";
-import { AGE_REFUSAL, confirmEntry, ENTRY_LIMITS, submitEntry } from "~/lib/entries.server";
+import { AGE_REFUSAL, ageRefusalCookieName, confirmEntry, ENTRY_LIMITS, submitEntry } from "~/lib/entries.server";
 import { clientKey } from "~/lib/rate-limit.server";
 import type { Drawing } from "~/lib/shop.server";
 import { normalizeExcluded } from "~/lib/states";
@@ -57,17 +57,25 @@ function yearsAgo(years: number, days = 0) {
   };
 }
 
-async function enter(fields: Record<string, string>, drawing = open, options: { ip?: string; fail?: boolean } = {}) {
+async function enter(
+  fields: Record<string, string>,
+  drawing = open,
+  options: { ip?: string; fail?: boolean; cookie?: string } = {},
+) {
   const { app } = createAppContext();
   const { mailer, sent } = recordingMailer({ fail: options.fail });
   const form = new FormData();
   for (const [name, value] of Object.entries(fields)) form.set(name, value);
   const request = new Request(`${APP_URL}/d/${drawing.slug}`, {
     method: "POST",
-    headers: { "cf-connecting-ip": options.ip ?? `198.51.100.${++ip}`, Origin: APP_URL },
+    headers: {
+      "cf-connecting-ip": options.ip ?? `198.51.100.${++ip}`,
+      Origin: APP_URL,
+      ...(options.cookie ? { Cookie: options.cookie } : {}),
+    },
   });
   const result = await submitEntry(app, mailer, request, form, drawing);
-  return { result, sent };
+  return { result, sent, cookies: app.responseHeaders.getSetCookie() };
 }
 
 const entriesFor = (email: string, drawing = open) =>
@@ -116,6 +124,32 @@ describe("eligibility", () => {
     expect(result).toMatchObject({ entered: false, status: 403, error: AGE_REFUSAL });
     expect(sent).toHaveLength(0);
     expect(await entriesFor(email)).toHaveLength(0);
+  });
+
+  it("sets a day-long, per-drawing cookie on an age refusal that holds no date of birth", async () => {
+    const { cookies } = await enter({ email: "teen2@example.test", name: "Teen", state: "OH", ...yearsAgo(17) });
+    expect(cookies).toEqual([`${ageRefusalCookieName(open.slug)}=1; Path=/d; Max-Age=86400; HttpOnly; SameSite=Lax`]);
+    expect(cookies[0]).not.toMatch(/20\d\d|19\d\d/);
+  });
+
+  it("refuses that browser's next try at the drawing, even with an adult date, and says the same words", async () => {
+    const { cookies } = await enter({ email: "retry@example.test", name: "R", state: "OH", ...yearsAgo(12) });
+    const cookie = (cookies[0] ?? "").split(";")[0] ?? "";
+    expect(cookie).toBe(`${ageRefusalCookieName(open.slug)}=1`);
+
+    const again = await enter({ email: "retry@example.test", name: "R", state: "OH", ...ADULT }, open, {
+      cookie: `other=x; ${cookie}`,
+    });
+    expect(again.result).toEqual({ entered: false, status: 403, error: AGE_REFUSAL, values: {} });
+    expect(again.sent).toHaveLength(0);
+    expect(await entriesFor("retry@example.test")).toHaveLength(0);
+
+    // Another drawing's form, and a browser without the cookie, are unaffected.
+    const elsewhere = await makeDrawing(-HOUR, DAY_MS);
+    const other = await enter({ email: "retry@example.test", name: "R", state: "OH", ...ADULT }, elsewhere, {
+      cookie,
+    });
+    expect(other.result).toEqual({ entered: true });
   });
 
   it("takes someone on their 18th birthday", async () => {

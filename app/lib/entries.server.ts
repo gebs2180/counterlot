@@ -3,7 +3,9 @@
  * per address, Turnstile (when configured), a limit per drawing, then the write and the confirmation email.
  *
  * Nothing is stored until every check passes, so a refused entrant (under 18, under 13, an excluded state) leaves no
- * trace. The date of birth is never stored. There is no field, parameter or path for a payment, purchase, loyalty
+ * trace in the database. The date of birth is never stored. After an age refusal the browser gets a cookie that
+ * holds no date of birth (AGE_REFUSAL_COOKIE) and refuses that browser's tries at this drawing for a day, so a child
+ * can't go back and type another year (the FTC's COPPA guidance on neutral age screens). There is no field, parameter or path for a payment, purchase, loyalty
  * number or bonus entry, and one address can hold one entry per drawing.
  */
 import { and, eq, exists, gt, isNull } from "drizzle-orm";
@@ -14,7 +16,7 @@ import { ageOn } from "./age";
 import type { AppContext } from "./app-context.server";
 import { sha256Hex } from "./draw";
 import { confirmEntryEmail } from "./drawing-emails";
-import { CONFIRM_LINK_HOURS, COPPA_AGE, DRAWING_LIMITS, drawingPhase, MIN_AGE } from "./drawings";
+import { AGE_REFUSAL_HOURS, CONFIRM_LINK_HOURS, DRAWING_LIMITS, drawingPhase, MIN_AGE } from "./drawings";
 import type { Mailer } from "./email.server";
 import { normalizeEmail } from "./email-identity";
 import { formText } from "./forms";
@@ -41,6 +43,30 @@ export const ENTRY_LIMITS = {
 /** The same words for every age refusal, so the form doesn't teach anyone which answer gets in. */
 export const AGE_REFUSAL = "Sorry, you can't enter this drawing.";
 
+/**
+ * The cookie an age refusal sets: one per drawing (the slug is in its name), HttpOnly, for AGE_REFUSAL_HOURS. Its
+ * value is a constant: it records that this browser was refused, never the date of birth or anything typed.
+ */
+export function ageRefusalCookieName(slug: string): string {
+  return `age_refused_${slug}`;
+}
+
+export function ageRefusalCookie(slug: string, secure: boolean): string {
+  return [
+    `${ageRefusalCookieName(slug)}=1`,
+    "Path=/d",
+    `Max-Age=${AGE_REFUSAL_HOURS * 60 * 60}`,
+    "HttpOnly",
+    "SameSite=Lax",
+    ...(secure ? ["Secure"] : []),
+  ].join("; ");
+}
+
+function hasAgeRefusal(request: Request, slug: string): boolean {
+  const name = ageRefusalCookieName(slug);
+  return (request.headers.get("cookie") ?? "").split(";").some((part) => part.trim().split("=", 1)[0] === name);
+}
+
 const EntryInput = z.object({
   email: z
     .string()
@@ -62,7 +88,7 @@ export type EntryResult =
   { entered: true } | { entered: false; status: number; error: string; values: Partial<EntryValues> };
 
 export async function submitEntry(
-  app: Pick<AppContext, "db" | "config">,
+  app: Pick<AppContext, "db" | "config" | "responseHeaders">,
   mailer: Mailer,
   request: Request,
   form: FormData,
@@ -88,17 +114,21 @@ export async function submitEntry(
 
   if (drawingPhase(row, now) !== "open" || row.purgedAt) return refuse(409, "This drawing isn't taking entries.");
 
+  // Refused on age earlier today in this browser: the same answer, whatever is typed now, and nothing echoed back.
+  const ageRefused = (): EntryResult => {
+    app.responseHeaders.append("Set-Cookie", ageRefusalCookie(row.slug, app.config.appUrl.startsWith("https:")));
+    return { entered: false, status: 403, error: AGE_REFUSAL, values: {} };
+  };
+  if (hasAgeRefusal(request, row.slug)) return { entered: false, status: 403, error: AGE_REFUSAL, values: {} };
+
   const age = ageOn(
     { year: Number(values.birthYear), month: Number(values.birthMonth), day: Number(values.birthDay) },
     // Today's date where the shop is, not in UTC, which is already tomorrow on a US evening.
     wallTime(now, row.timeZone),
   );
   if (age === null) return refuse(400, "Enter your date of birth.");
-  if (age < COPPA_AGE) {
-    // Under 13: nothing typed into the form is kept, not even in the answer.
-    return { entered: false, status: 403, error: AGE_REFUSAL, values: {} };
-  }
-  if (age < MIN_AGE) return refuse(403, AGE_REFUSAL);
+  // Under 13 or under 18 get the same answer. Nothing typed into the form is kept, not even in the answer.
+  if (age < MIN_AGE) return ageRefused();
 
   const parsed = EntryInput.safeParse(values);
   if (!parsed.success) return refuse(400, parsed.error.issues[0]?.message ?? "Check the form and try again.");

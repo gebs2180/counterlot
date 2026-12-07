@@ -137,10 +137,16 @@ describe("rules versions", () => {
     expect(textOf(1)).toContain("Entrants who don't win get no email");
   });
 
-  it("promises the automatic draw and the backup-list email from version 2, which new drawings get", () => {
-    expect(RULES_VERSION).toBe(2);
+  it("promises the automatic draw and the backup-list email from version 2", () => {
     expect(textOf(2)).toContain("It runs by itself within minutes of the close");
     expect(textOf(2)).toContain("their place on the backup list");
     expect(textOf(2)).not.toContain("get no email");
+    expect(textOf(2)).not.toContain("days have passed since pickup ended");
+  });
+
+  it("limits releases to alternates to 7 days after pickup ends from version 3, which new drawings get", () => {
+    expect(RULES_VERSION).toBe(3);
+    expect(textOf(3)).toContain("It runs by itself within minutes of the close");
+    expect(textOf(3)).toContain("no alternates are left, or 7 days have passed since pickup ended");
   });
 });

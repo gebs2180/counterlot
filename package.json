@@ -23,8 +23,8 @@
     "db:seed": "node scripts/seed.ts",
     "admin:create": "node scripts/create-admin.ts",
     "shop:create": "node scripts/create-shop.ts",
-    "deploy:preview": "cross-env CLOUDFLARE_ENV=preview react-router build && wrangler deploy",
-    "deploy:production": "cross-env CLOUDFLARE_ENV=production react-router build && wrangler deploy",
+    "deploy:preview": "node scripts/check-deploy.ts && cross-env CLOUDFLARE_ENV=preview react-router build && wrangler deploy",
+    "deploy:production": "node scripts/check-deploy.ts && cross-env CLOUDFLARE_ENV=production react-router build && wrangler deploy",
     "smoke": "node scripts/smoke.ts",
     "new-app": "node scripts/new-app.ts",
     "postinstall": "wrangler types --strict-vars=false"

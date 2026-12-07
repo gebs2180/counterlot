@@ -3,7 +3,11 @@
  *
  * - Every 5 minutes (FREQUENT_CRON): draw every drawing whose entries closed at least a minute ago and that nobody
  *   has drawn, email entrants who weren't drawn their outcome, and send due shop welcome emails.
- * - Daily (DAILY_CRON): delete expired entrant data and old rate-limit counters (retention.server.ts).
+ * - Daily (DAILY_CRON): delete expired entrant data and old rate-limit counters (retention.server.ts), then email
+ *   ADMIN_EMAILS a summary (alerts.server.ts).
+ *
+ * A failed draw or email step is emailed to ADMIN_EMAILS as it happens (reportJobFailure, at most hourly per step
+ * and drawing).
  *
  * Each job is safe to run twice, or at the same time as a shop's click: runDraw claims a drawing in one D1 batch,
  * a welcome is claimed before it is sent, and outcome emails are marked sent per entry under an idempotency key.
@@ -12,11 +16,20 @@ import { and, eq, gt, gte, inArray, isNotNull, isNull, lte } from "drizzle-orm";
 
 import type { Database } from "../db/client.server";
 import { drawing, entry, shop, user } from "../db/schema";
+import { reportJobFailure, sendDailySummary } from "./alerts.server";
 import { sha256Hex } from "./draw";
 import type { AppConfig } from "./config.server";
 import { AUTOMATIC_RULES_VERSION, DAY_MS, DRAW_GRACE_MS } from "./drawings";
 import { drawDoneEmail, notDrawnEmail, shopWelcomeEmail } from "./drawing-emails";
-import { chunks, drawResult, type MailContext, PARAMS_PER_STATEMENT, runBatch, runDraw } from "./drawings.server";
+import {
+  chunks,
+  drawResult,
+  type MailContext,
+  PARAMS_PER_STATEMENT,
+  pickupSecrets,
+  runBatch,
+  runDraw,
+} from "./drawings.server";
 import type { Auth } from "./auth-config.server";
 import { BATCH_LIMIT, type Mailer } from "./email.server";
 import { log, serializeError } from "./log.server";
@@ -30,7 +43,7 @@ export const WELCOME_LINK_DAYS = 7;
 
 export interface JobContext {
   db: Database;
-  config: Pick<AppConfig, "appUrl" | "authSecret">;
+  config: Pick<AppConfig, "appUrl" | "appEnv" | "authSecret" | "pickupCodeSecret" | "adminEmails">;
   mailer: Mailer;
   /** Better Auth, which stores the welcome link's password-reset token the way its own reset flow reads it. */
   auth: Pick<Auth, "$context">;
@@ -58,16 +71,27 @@ export async function drawClosedDrawings(app: JobContext, now = Date.now()): Pro
     );
   const mail: MailContext = {
     db: app.db,
-    secret: app.config.authSecret,
+    secrets: pickupSecrets(app.config),
     appUrl: app.config.appUrl,
     mailer: app.mailer,
   };
   const drawn: string[] = [];
   for (const row of due) {
+    let outcome;
     try {
-      const outcome = await runDraw(mail, row, now);
-      if (!outcome.ok) continue;
-      drawn.push(row.id);
+      outcome = await runDraw(mail, row, now);
+    } catch (error) {
+      log.error("drawing.auto_draw_failed", { drawingId: row.id, error: serializeError(error) });
+      await reportJobFailure(app, { step: "draw", drawingId: row.id, error }, now);
+      continue;
+    }
+    // Not drawn for an ordinary reason (the shop drew first, entries changed): the next run looks again.
+    if (!outcome.ok) continue;
+    drawn.push(row.id);
+    if (outcome.emailFailed) {
+      await reportJobFailure(app, { step: "pickup_emails", drawingId: row.id, error: outcome.emailError }, now);
+    }
+    try {
       const owner = await app.db
         .select({ email: user.email })
         .from(shop)
@@ -87,7 +111,8 @@ export async function drawClosedDrawings(app: JobContext, now = Date.now()): Pro
         }),
       });
     } catch (error) {
-      log.error("drawing.auto_draw_failed", { drawingId: row.id, error: serializeError(error) });
+      log.error("drawing.shop_drawn_email_failed", { drawingId: row.id, error: serializeError(error) });
+      await reportJobFailure(app, { step: "shop_drawn_email", drawingId: row.id, error }, now);
     }
   }
   log.info("drawing.auto_draw", { due: due.length, drawn: drawn.length });
@@ -134,6 +159,7 @@ export async function sendShopWelcomes(app: JobContext, now = Date.now()): Promi
       sent += 1;
     } catch (error) {
       log.error("shop.welcome_failed", { shopId: row.shopId, error: serializeError(error) });
+      await reportJobFailure(app, { step: "shop_welcome", error }, now);
       // Due again on the next run.
       await app.db.update(shop).set({ welcomeSentAt: null }).where(eq(shop.id, row.shopId));
     }
@@ -214,6 +240,7 @@ export async function sendOutcomeEmails(
         );
       } catch (error) {
         log.error("drawing.outcome_email_failed", { drawingId: row.id, error: serializeError(error) });
+        await reportJobFailure(app, { step: "outcome_emails", drawingId: row.id, error }, now);
         return { sent, failed: true };
       }
       await runBatch(
@@ -238,7 +265,13 @@ export async function sendOutcomeEmails(
 /** What one Cron Trigger firing runs, by its schedule. */
 export async function runScheduledJobs(app: JobContext, cron: string, now = Date.now()): Promise<void> {
   if (cron === DAILY_CRON) {
-    await runDailyJobs(app.db, now);
+    try {
+      await runDailyJobs(app.db, now);
+    } catch (error) {
+      log.error("retention.failed", { error: serializeError(error) });
+      await reportJobFailure(app, { step: "retention", error }, now);
+    }
+    await sendDailySummary(app, now);
     return;
   }
   await drawClosedDrawings(app, now);

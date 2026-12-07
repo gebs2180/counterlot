@@ -4,6 +4,10 @@
 # Required. Signs session cookies and tokens: 32+ random characters (npm run setup generates one).
 BETTER_AUTH_SECRET=
 
+# Optional locally (derived from BETTER_AUTH_SECRET when empty); required when deployed. Derives winners' pickup
+# codes: 32+ random characters, different from BETTER_AUTH_SECRET.
+PICKUP_CODE_SECRET=
+
 # Optional locally: Stripe TEST-mode secret key (sk_test_... or rk_test_...) from the Stripe dashboard.
 # Without it (and the webhook secret) checkout is switched off. Live keys are refused.
 STRIPE_SECRET_KEY=

@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import { drawing, entry, shop, user, verification } from "~/db/schema";
 import { getAuth } from "~/lib/auth.server";
 import { DAY_MS } from "~/lib/drawings";
-import { createDrawing, drawResult, releaseWin, runDraw } from "~/lib/drawings.server";
+import { createDrawing, drawResult, pickupSecrets, releaseWin, runDraw } from "~/lib/drawings.server";
 import type { Mailer } from "~/lib/email.server";
 import {
   drawClosedDrawings,
@@ -190,7 +190,7 @@ describe("automatic draw at close", () => {
   it("skips a drawing the shop already drew, and draws once when a click and the cron race", async () => {
     const drawnFirst = await closedDrawing(2);
     const { app } = createAppContext();
-    const mail = { db: app.db, secret: app.config.authSecret, appUrl: app.config.appUrl };
+    const mail = { db: app.db, secrets: pickupSecrets(app.config), appUrl: app.config.appUrl };
     await runDraw({ ...mail, mailer: recordingMailer().mailer }, drawnFirst.row);
     const { mailer, sent } = recordingMailer();
     expect((await drawClosedDrawings(jobs(mailer))).drawn).not.toContain(drawnFirst.row.id);
@@ -219,7 +219,7 @@ describe("automatic draw at close", () => {
     expect(await drawnAt(row.id)).toBeNull();
 
     // Drawn by the shop, a version 1 drawing sends no outcome emails either.
-    const mail = { db: app.db, secret: app.config.authSecret, appUrl: app.config.appUrl };
+    const mail = { db: app.db, secrets: pickupSecrets(app.config), appUrl: app.config.appUrl };
     const v1 = (await app.db.select().from(drawing).where(eq(drawing.id, row.id)).get())!;
     await runDraw({ ...mail, mailer: recordingMailer().mailer }, v1);
     const emails = (await app.db.select().from(entry).where(eq(entry.drawingId, row.id))).map((r) => r.email ?? "");
@@ -244,7 +244,7 @@ describe("outcome emails for entrants who weren't drawn", () => {
   it("tells each one, once, with their place on the backup list in draw order", async () => {
     const { row } = await closedDrawing(5);
     const { app } = createAppContext();
-    const mail = { db: app.db, secret: app.config.authSecret, appUrl: app.config.appUrl };
+    const mail = { db: app.db, secrets: pickupSecrets(app.config), appUrl: app.config.appUrl };
     const winnersRun = recordingMailer();
     await runDraw({ ...mail, mailer: winnersRun.mailer }, row);
     // The click itself sends only the pickup codes.
@@ -277,7 +277,7 @@ describe("outcome emails for entrants who weren't drawn", () => {
     const { app } = createAppContext();
     const mail = {
       db: app.db,
-      secret: app.config.authSecret,
+      secrets: pickupSecrets(app.config),
       appUrl: app.config.appUrl,
       mailer: recordingMailer().mailer,
     };
@@ -305,7 +305,7 @@ describe("outcome emails for entrants who weren't drawn", () => {
     const { app } = createAppContext();
     const mail = {
       db: app.db,
-      secret: app.config.authSecret,
+      secrets: pickupSecrets(app.config),
       appUrl: app.config.appUrl,
       mailer: recordingMailer().mailer,
     };

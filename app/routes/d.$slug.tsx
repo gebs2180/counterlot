@@ -74,7 +74,7 @@ export default function DrawingPage({ loaderData, actionData }: Route.ComponentP
           {drawing.productName}: release drawing at {drawing.sponsorName}
         </h1>
         <p className="max-w-xl text-lg text-muted-foreground">
-          Free to enter, one entry per person. Winners buy at the counter. No purchase necessary.
+          Free to enter, one entry per person and email address. Winners buy at the counter. No purchase necessary.
         </p>
       </header>
 

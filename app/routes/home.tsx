@@ -15,7 +15,7 @@ import { Input } from "~/components/ui/input";
 import { getApp } from "~/lib/app-context.server";
 import { site } from "~/lib/site";
 import { trafficSource } from "~/lib/traffic";
-import { RETENTION_DAYS } from "~/lib/drawings";
+import { AGE_REFUSAL_HOURS, RETENTION_DAYS } from "~/lib/drawings";
 import { HONEYPOT_FIELD, PRIVACY_EMAIL, WAITLIST_LIMITS } from "~/lib/waitlist";
 import { joinWaitlist } from "~/lib/waitlist.server";
 
@@ -65,7 +65,7 @@ export default function Home({ loaderData, actionData }: Route.ComponentProps) {
       <section className="flex flex-col items-start gap-5" aria-labelledby="home-heading">
         <Badge variant="secondary">For independent card and hobby shops</Badge>
         <h1 id="home-heading" className="max-w-2xl text-4xl font-semibold tracking-tight text-balance sm:text-5xl">
-          Sell your next hot release by fair drawing: one entry per person, pickup at your counter.
+          Sell your next hot release by fair drawing: one entry per confirmed email address, pickup at your counter.
         </h1>
         <p className="max-w-xl text-lg text-muted-foreground">
           For trading card releases where you have far more buyers than stock. Free to enter, pay only at your counter.
@@ -149,8 +149,10 @@ export default function Home({ loaderData, actionData }: Route.ComponentProps) {
             address, name and state, and when you confirmed, to run the drawing and the pickup. The shop running the
             drawing sees them for that purpose only. We ask your date of birth to check your age but don&apos;t store
             it, and if you&apos;re under 13 we store nothing at all. {RETENTION_DAYS} days after the drawing&apos;s
-            pickup ends, we delete your email, name and state. What stays is the draw record: a random entry number that
-            can&apos;t be traced back to you, whether it won and was picked up, and the counts.
+            pickup ends, we delete your email, name and state. What stays is the draw record: a random entry number,
+            whether it won and was picked up, and the counts. The shop&apos;s download of the results lists entry
+            numbers with names and emails, and the shop agrees to delete it within {RETENTION_DAYS} days after pickup
+            ends: once it has, the number can&apos;t be traced back to you.
           </p>
           <p>
             <strong className="font-semibold text-foreground">Never:</strong> we don&apos;t sell your details or share
@@ -158,9 +160,11 @@ export default function Home({ loaderData, actionData }: Route.ComponentProps) {
           </p>
           <p>
             <strong className="font-semibold text-foreground">Also:</strong> we count home page views by day and source,
-            without cookies. To stop spam, we keep scrambled forms of your network address (and, for entries, your email
-            address) when you use a form, and delete them after a day. Cloudflare hosts this site and runs the spam
-            check, and Resend delivers our emails. Shops who sign in get a sign-in cookie.
+            without cookies. If the age check turns you away, your browser gets a cookie for that drawing that says only
+            that, and the form refuses that browser for {AGE_REFUSAL_HOURS} hours; it holds no date of birth or anything
+            you typed, and we keep no copy. To stop spam, we keep scrambled forms of your network address (and, for
+            entries, your email address) when you use a form, and delete them after a day. Cloudflare hosts this site
+            and runs the spam check, and Resend delivers our emails. Shops who sign in get a sign-in cookie.
           </p>
           <p>
             <strong className="font-semibold text-foreground">Deletion:</strong> email{" "}

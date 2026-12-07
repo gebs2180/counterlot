@@ -6,8 +6,8 @@ import { describe, expect, it } from "vitest";
 
 import { drawing, entry, shop } from "~/db/schema";
 import { checkDraw } from "~/lib/draw";
-import { DAY_MS, DRAW_GRACE_MS, RETENTION_DAYS } from "~/lib/drawings";
-import { createDrawing, drawResult, releaseWin, runDraw } from "~/lib/drawings.server";
+import { DAY_MS, DRAW_GRACE_MS, RELEASE_DAYS_AFTER_PICKUP, RETENTION_DAYS } from "~/lib/drawings";
+import { createDrawing, drawResult, pickupSecrets, releaseWin, runDraw } from "~/lib/drawings.server";
 import { purgeExpiredEntrantData } from "~/lib/retention.server";
 import { normalizeExcluded } from "~/lib/states";
 
@@ -45,7 +45,7 @@ async function drawnDrawing(daysAgo: number, now = Date.now()) {
     { drawingId: row.id, email: `never-${row.slug}@example.test`, name: "Never", state: "OH" },
   ]);
   const { mailer } = recordingMailer();
-  const mail = { db: app.db, secret: app.config.authSecret, appUrl: app.config.appUrl, mailer };
+  const mail = { db: app.db, secrets: pickupSecrets(app.config), appUrl: app.config.appUrl, mailer };
   await runDraw(mail, row, pickupEndsAt - 3 * DAY_MS + DRAW_GRACE_MS);
   return { row, mail };
 }
@@ -103,16 +103,40 @@ describe("retention", () => {
     expect((await purgeExpiredEntrantData(app.db)).purged).not.toContain(row.id);
   });
 
-  it("waits for an alternate's own pickup deadline to be 30 days old", async () => {
+  it("stops releases 7 days after pickup ends, so a late release can't hold data past the promise", async () => {
     const now = Date.now();
     const { row, mail } = await drawnDrawing(RETENTION_DAYS + 1, now);
     const { order } = await drawResult(mail.db, row);
-    // Released to the first alternate 5 days after pickup ended: their deadline is 8 days after.
     const fresh = (await mail.db.select().from(drawing).where(eq(drawing.id, row.id)).get())!;
-    await releaseWin(mail, fresh, order[0] as string, fresh.pickupEndsAt.getTime() + 5 * DAY_MS);
+    const ended = fresh.pickupEndsAt.getTime();
 
+    // A day past the cutoff: refused with a message for the shop, and nothing changes.
+    const late = await releaseWin(mail, fresh, order[0] as string, ended + (RELEASE_DAYS_AFTER_PICKUP + 1) * DAY_MS);
+    expect(late).toEqual({
+      ok: false,
+      error: expect.stringContaining("only until 7 days after pickup ends") as string,
+    });
+    expect((await rowsOf(row.id)).find((r) => r.id === order[0])?.winStatus).toBe("won");
+
+    // On the last day it works: the alternate's deadline is 3 days later, still long before the deletion.
+    const onTime = await releaseWin(mail, fresh, order[0] as string, ended + RELEASE_DAYS_AFTER_PICKUP * DAY_MS);
+    expect(onTime).toMatchObject({ ok: true, offeredTo: order[1] });
+
+    // Deleted 30 days after pickup ends, as promised, with nothing waiting on the alternate.
+    expect((await purgeExpiredEntrantData(mail.db, now)).purged).toContain(row.id);
+  });
+
+  it("waits while a win released before the 7-day limit existed is still open for pickup", async () => {
+    const now = Date.now();
+    const { row, mail } = await drawnDrawing(RETENTION_DAYS + 1, now);
+    const { order } = await drawResult(mail.db, row);
+    // As the old code allowed: the first alternate offered a win whose deadline is still ahead.
+    await mail.db
+      .update(entry)
+      .set({ winStatus: "won", pickupDeadline: new Date(now + DAY_MS) })
+      .where(eq(entry.id, order[1] as string));
     expect((await purgeExpiredEntrantData(mail.db, now)).purged).not.toContain(row.id);
-    expect((await purgeExpiredEntrantData(mail.db, now + 10 * DAY_MS)).purged).toContain(row.id);
+    expect((await purgeExpiredEntrantData(mail.db, now + 2 * DAY_MS)).purged).toContain(row.id);
   });
 
   it("runs from the Worker's Cron Trigger", async () => {

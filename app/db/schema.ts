@@ -210,6 +210,12 @@ export const drawing = sqliteTable(
     entryCount: integer("entry_count"),
     /** When entrants' personal data was deleted (app/lib/retention.server.ts). */
     purgedAt: integer("purged_at", { mode: "timestamp_ms" }),
+    /**
+     * Which secret this drawing's pickup codes come from (pickupSecretFor in app/lib/drawings.server.ts): 1, the
+     * default for drawings drawn before PICKUP_CODE_SECRET existed, is BETTER_AUTH_SECRET, so codes already emailed
+     * keep working; runDraw sets 2, PICKUP_CODE_SECRET.
+     */
+    pickupCodeVersion: integer("pickup_code_version").notNull().default(1),
     ...timestamps,
   },
   (table) => [
@@ -270,6 +276,29 @@ export const entry = sqliteTable(
     index("entry_drawing_id_pickup_code_hash_idx").on(table.drawingId, table.pickupCodeHash),
     uniqueIndex("entry_drawing_id_draw_position_idx").on(table.drawingId, table.drawPosition),
   ],
+);
+
+/**
+ * Failures of the scheduled jobs (app/lib/alerts.server.ts): what step failed, for which drawing, and the error's
+ * class. Never entrant data or error messages. Read by the alert throttle and the daily summary; kept 7 days.
+ */
+export const opsFailure = sqliteTable(
+  "ops_failure",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    step: text("step").notNull(),
+    /** Null for a failure that isn't about one drawing (a shop welcome, the whole cron run). */
+    drawingId: text("drawing_id"),
+    errorClass: text("error_class").notNull(),
+    /** True when this failure was emailed to ADMIN_EMAILS (at most one per step and drawing per hour). */
+    alerted: integer("alerted", { mode: "boolean" }).notNull().default(false),
+    createdAt: integer("created_at", { mode: "timestamp_ms" })
+      .notNull()
+      .$defaultFn(() => new Date()),
+  },
+  (table) => [index("ops_failure_created_at_idx").on(table.createdAt)],
 );
 
 /** Fixed-window counters for public forms. Keys are keyed hashes, never raw network addresses. */
