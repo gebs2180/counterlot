@@ -14,13 +14,16 @@ The test, from [the brief](https://github.com/gebs2180/autonomy/blob/main/briefs
 
 ## Before anything starts
 
-These come first. Each is a pre-launch item that is still open or unconfirmed.
+Done (confirmed by the main session, 2026-12-06):
 
-1. `privacy@autoshed.app` must receive mail. The privacy note on the page tells people to write there, and autoshed.app
-   had no MX records on 2026-12-05. Zach sets up routing, then sends a test message.
-2. The preview shows "$9.99 a month" and the form has no release question (PR 3 merged; confirm it is deployed).
-3. One real signup with the Turnstile check works, and shows in `/admin` and the CSV. Delete the test row afterwards.
-4. Read [counterlot-drawing-law.md](https://github.com/gebs2180/autonomy/blob/main/docs/research/counterlot-drawing-law.md)
+- `privacy@autoshed.app` receives mail (Cloudflare Email Routing, MX records live since 2026-12-05).
+- Zach made a real signup with the Turnstile check on the preview, and it showed in `/admin`.
+
+Still to do:
+
+1. Confirm the preview shows "$9.99 a month" and the form has no release question (PR 3 is merged; check it is
+   deployed).
+2. Read [counterlot-drawing-law.md](https://github.com/gebs2180/autonomy/blob/main/docs/research/counterlot-drawing-law.md)
    again with the ad text below in hand. The ads sell software to shops, offer no prize and take no money, and never say
    "raffle", "lottery", "giveaway" or "win". That is the line to hold. Zach's rule (2026-12-05): anything that would need
    a lawyer is dropped, so if Google's review flags the ads as gambling, stop and drop the ad rather than argue.
@@ -303,8 +306,8 @@ Times are estimates.
 
 | #   | Step                                                                                                                                                                                                                                                                  | Time                                     |
 | --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------- |
-| 1   | Set up mail routing for `privacy@autoshed.app` and send a test message to it.                                                                                                                                                                                         | 20 min                                   |
-| 2   | Open the preview, check "$9.99 a month" and the form. Join the waitlist once with a real shop-style email, finish the Turnstile check, then look in `/admin` and the CSV, and delete the test row.                                                                    | 15 min                                   |
+| 1   | Done: mail routing for `privacy@autoshed.app` and a real signup test (no action).                                                                                                                                                                                     | none                                     |
+| 2   | Open the preview and check "$9.99 a month" and that the form has no release question.                                                                                                                                                                                 | 5 min                                    |
 | 3   | Read this plan. Choose a budget option (Low, Middle or High) and the start date. Tell the main session.                                                                                                                                                               | 15 min                                   |
 | 4   | Create the Google Ads account in his name, as in section 1: Expert mode, US, USD, time zone, billing (manual if offered). Complete any identity or business verification Google asks for.                                                                             | 30 to 60 min, plus any verification wait |
 | 5   | Run Keyword Planner on the keyword list. If volume is tiny for all of them (under a few hundred searches a month in total), stop and tell the main session before spending anything. Replace the planning CPC with the suggested bids and re-check the budget option. | 20 min                                   |
@@ -316,5 +319,5 @@ Times are estimates.
 | 11  | Send notes to shops by hand, or visit in person.                                                                                                                                                                                                                      | 2 to 3 hours for 15 to 25 shops          |
 | 12  | Read the result once (section 4), write it into the brief's Results section, update `docs/metrics.md`, and decide: build, drop or retest.                                                                                                                             | 45 min                                   |
 
-Total hands-on time: about 7 to 8 hours of setup and notes, plus 10 to 15 minutes a day while ads run (3 to 5 hours
+Total hands-on time: about 6 to 7 hours of setup and notes, plus 10 to 15 minutes a day while ads run (3 to 5 hours
 over 20 days).
