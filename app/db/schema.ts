@@ -158,6 +158,11 @@ export const shop = sqliteTable("shop", {
   /** When the shop accepted the platform terms, and which version. No drawings before that. */
   termsAcceptedAt: integer("terms_accepted_at", { mode: "timestamp_ms" }),
   termsVersion: text("terms_version"),
+  /**
+   * When the welcome email with its "Set your password" link went out (the frequent cron sends it). Null means it is
+   * due: a new shop, or one that scripts/create-shop.ts re-invited because it hadn't set a password yet.
+   */
+  welcomeSentAt: integer("welcome_sent_at", { mode: "timestamp_ms" }),
   ...timestamps,
 });
 

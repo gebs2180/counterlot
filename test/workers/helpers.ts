@@ -100,6 +100,8 @@ export async function createShopAccount(
       pickupAddress: "1 Main St",
       contactEmail: email,
       timeZone: "America/New_York",
+      // Already signed in with a password, so its welcome isn't due.
+      welcomeSentAt: new Date(),
       ...(options.acceptedTerms === false ? {} : { termsAcceptedAt: new Date(), termsVersion: TERMS_VERSION }),
     })
     .returning({ id: shop.id });

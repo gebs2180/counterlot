@@ -33,6 +33,7 @@ describe("shop:create input", () => {
   it("quotes values so a name can't break out of the SQL, and never writes a password", () => {
     const sql = buildShopSql({ ...GOOD, name: "Bob's'); DROP TABLE user; --", now: 1 });
     expect(sql).toContain("'Bob''s''); DROP TABLE user; --'");
-    expect(sql).not.toMatch(/password|account/i);
+    // It only reads `account` (has the shop set a password yet?): it never writes one.
+    expect(sql).not.toMatch(/INTO account|UPDATE account|SET password|password =/i);
   });
 });

@@ -83,3 +83,41 @@ export function pickupEmail(input: PickupEmailInput): EmailContent {
     footer: `${site.name} runs this drawing for ${input.shopName}. Entry was free and you don't have to buy.`,
   });
 }
+
+/** To a newly invited shop: a link to set its password, so it never needs to find "Forgot password". */
+export function shopWelcomeEmail(input: { shopName: string; url: string; days: number }): EmailContent {
+  return render(`Welcome to ${site.name}: set your password`, {
+    heading: `Welcome, ${input.shopName}`,
+    paragraphs: [
+      `${site.name} is ready for ${input.shopName}: run free release drawings, and winners pick up at your counter.`,
+      `Set your password to sign in. The link works for ${input.days} days. After that, use "Forgot password" on the sign-in page.`,
+      `Then accept the shop terms and create your first drawing.`,
+    ],
+    action: { label: "Set your password", url: input.url },
+    footer: `You're getting this because ${site.name} set up an account for this address. If that's a mistake, ignore this email.`,
+  });
+}
+
+/** To a shop after its drawing was drawn automatically at close. */
+export function drawDoneEmail(input: {
+  productName: string;
+  winners: number;
+  entries: number;
+  emailFailed: boolean;
+  url: string;
+}): EmailContent {
+  const counted = `${input.winners} ${input.winners === 1 ? "winner" : "winners"} from ${input.entries} ${input.entries === 1 ? "entry" : "entries"}`;
+  return render(`Your drawing is done: ${input.productName}`, {
+    heading: "Your drawing is done",
+    paragraphs: [
+      `Entries for ${input.productName} closed, and ${site.name} drew it: ${counted}.`,
+      input.emailFailed
+        ? "Some pickup emails didn't go out. Send them again from the drawing's page."
+        : input.winners > 0
+          ? "Winners have their pickup codes. Use the pickup counter page to check them in."
+          : "Nobody was drawn, so there's nothing to pick up.",
+    ],
+    action: { label: "Open the drawing", url: input.url },
+    footer: `The draw record is public on the drawing's results page.`,
+  });
+}

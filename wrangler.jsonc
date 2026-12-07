@@ -67,9 +67,10 @@
   //   "producers": [{ "binding": "JOBS", "queue": "counterlot-jobs-local" }],
   //   "consumers": [{ "queue": "counterlot-jobs-local", "max_batch_size": 10, "max_retries": 3 }],
   // },
-  // Daily at 08:00 UTC: delete entrants' personal data 30 days after a drawing's pickup ends (workers/app.ts).
+  // Every 5 minutes: draw closed drawings and send shop welcome emails. Daily at 08:00 UTC: delete entrants' personal
+  // data 30 days after a drawing's pickup ends. See app/lib/jobs.server.ts.
   // Repeated in each environment below.
-  "triggers": { "crons": ["0 8 * * *"] },
+  "triggers": { "crons": ["*/5 * * * *", "0 8 * * *"] },
 
   "env": {
     // -------------------------------------------------------------- preview
@@ -107,7 +108,7 @@
         ],
       },
       "version_metadata": { "binding": "CF_VERSION_METADATA" },
-      "triggers": { "crons": ["0 8 * * *"] },
+      "triggers": { "crons": ["*/5 * * * *", "0 8 * * *"] },
       "d1_databases": [
         {
           "binding": "DB",
@@ -151,7 +152,7 @@
         ],
       },
       "version_metadata": { "binding": "CF_VERSION_METADATA" },
-      "triggers": { "crons": ["0 8 * * *"] },
+      "triggers": { "crons": ["*/5 * * * *", "0 8 * * *"] },
       "d1_databases": [
         {
           "binding": "DB",

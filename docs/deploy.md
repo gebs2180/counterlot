@@ -238,6 +238,26 @@ npm.cmd run admin:create -- --env preview
 
 Then sign in at `https://counterlot.autoshed.app/sign-in?redirectTo=%2Fadmin`.
 
+## 7b. Invite a shop (Zach)
+
+This creates the shop's account and profile. It asks for the shop's sign-in email, name, city, state, pickup address,
+contact email and time zone, and no password:
+
+```powershell
+npm.cmd run shop:create -- --env preview
+```
+
+Within 5 minutes the app emails the sign-in address a welcome with a "Set your password" link, which works for 7 days.
+The shop sets a password, signs in, and accepts the shop terms before its first drawing. If the email didn't arrive or
+the link expired, run the command again with the same sign-in email: while the shop has no password, it sends a fresh
+link. Once it has one, a rerun only updates the profile.
+
+The deploy registers two Cron Triggers, which `wrangler deploy` shows:
+
+- Every 5 minutes: draw each drawing whose entries have closed (the shop's Draw button still works earlier, and
+  the two can't both draw) and email the shop, and send due welcome emails.
+- Daily at 08:00 UTC: delete entrants' personal data 30 days after a drawing's pickup ends.
+
 ## 8. Smoke test (anyone)
 
 ```powershell

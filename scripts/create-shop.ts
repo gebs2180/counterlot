@@ -1,6 +1,7 @@
 /**
  * Invites a shop: creates its account and profile while public sign-up is off, or updates the profile of one that
- * exists. Zach runs it in his own shell. It asks no password: the shop sets its own at /forgot-password.
+ * exists. Zach runs it in his own shell. It asks no password: within 5 minutes the app emails the shop a "Set your
+ * password" link (valid 7 days). Rerun it for a shop that hasn't set a password yet to send a fresh link.
  *
  *   npm run shop:create -- --env preview       (or --env production, or --local)
  *
@@ -66,7 +67,18 @@ async function main(root: string, args: string[]): Promise<void> {
     rmSync(dir, { recursive: true, force: true });
   }
   console.log(
-    `\nThe shop is ready. Ask them to set a password at /forgot-password with ${input.email}, then sign in. They accept the shop terms before their first drawing.`,
+    [
+      "",
+      `The shop is ready. Within 5 minutes, ${input.email} gets a welcome email with a "Set your password" link`,
+      "(it works for 7 days). After setting a password they sign in and accept the shop terms before their first drawing.",
+      "No email? Check spam, or run this again with the same sign-in email to send a fresh link.",
+      ...(target.includes("--local")
+        ? [
+            "Locally the cron doesn't run by itself: with npm run dev running, open",
+            "http://localhost:5173/cdn-cgi/local/scheduled?cron=*/5+*+*+*+* and read the link in the dev server's terminal.",
+          ]
+        : []),
+    ].join("\n"),
   );
 }
 
