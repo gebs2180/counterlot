@@ -66,7 +66,7 @@ const SECTIONS: { heading: string; paragraphs: string[] }[] = [
   {
     heading: "Price, changes and ending",
     paragraphs: [
-      "The planned price is $9.99 a month for your shop, with your first drawing free. Nothing is charged today, and you'll be told before anything is.",
+      "Counterlot is free during early access. Nothing is charged, and you'll be told well before that changes.",
       `${site.name} may suspend a shop that breaks these terms, and may change them; you accept the new version before your next drawing. A drawing that has opened keeps its rules.`,
     ],
   },

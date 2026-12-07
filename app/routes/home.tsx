@@ -101,9 +101,9 @@ export default function Home({ loaderData, actionData }: Route.ComponentProps) {
         <h2 id="price-heading" className="text-xl font-semibold">
           Price
         </h2>
-        <p className="text-2xl font-semibold">$9.99 a month for your shop</p>
+        <p className="text-2xl font-semibold">Free during early access</p>
         <p className="max-w-xl text-muted-foreground">
-          Your next release drawing is free. Customers never pay to enter, and there is nothing to pay today.
+          Shops pay nothing while we build this with them. Customers never pay to enter.
         </p>
       </section>
 
