@@ -13,11 +13,23 @@ export const COPPA_AGE = 13;
 export const ALTERNATE_PICKUP_DAYS = 3;
 /** Entrants' personal data is deleted this long after the pickup window ends. */
 export const RETENTION_DAYS = 30;
+/**
+ * A shop can release an unclaimed win to an alternate until this long after the pickup window ends, so the
+ * alternate's own deadline (ALTERNATE_PICKUP_DAYS later) is always well before the RETENTION_DAYS deletion.
+ */
+export const RELEASE_DAYS_AFTER_PICKUP = 7;
+
+/** The last moment a shop can release a win in this drawing (RELEASE_DAYS_AFTER_PICKUP after pickup ends). */
+export function releaseClosesAt(drawing: { pickupEndsAt: Date }): Date {
+  return new Date(drawing.pickupEndsAt.getTime() + RELEASE_DAYS_AFTER_PICKUP * DAY_MS);
+}
+/** How long a browser refused by the age check stays refused for that drawing (app/lib/entries.server.ts). */
+export const AGE_REFUSAL_HOURS = 24;
 /** How long an entry confirmation link works (and never past the close). */
 export const CONFIRM_LINK_HOURS = 24;
 
 /** The official rules text version new drawings use (app/lib/rules.ts). */
-export const RULES_VERSION = 2;
+export const RULES_VERSION = 3;
 /** The first official-rules version that promises the automatic draw and outcome emails (app/lib/rules.ts). */
 export const AUTOMATIC_RULES_VERSION = 2;
 /** The platform terms shops accept (app/routes/terms.tsx). */

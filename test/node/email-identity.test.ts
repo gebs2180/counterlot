@@ -4,7 +4,17 @@ import { DatabaseSync } from "node:sqlite";
 
 import { describe, expect, it } from "vitest";
 
-import { normalizeEmail } from "../../app/lib/email-identity.ts";
+import { normalizeEmail, normalizeName } from "../../app/lib/email-identity.ts";
+
+describe("normalizeName", () => {
+  it("ignores accents, case, punctuation and spaces", () => {
+    for (const name of ["José  O'Neil", "jose oneil", "JOSE O NEIL", "Jose O-Neil"]) {
+      expect(normalizeName(name)).toBe("joseoneil");
+    }
+    expect(normalizeName("Mary-Ann Lee")).toBe(normalizeName("Mary Ann Lee"));
+    expect(normalizeName("Ann Lee")).not.toBe(normalizeName("Anne Lee"));
+  });
+});
 
 describe("normalizeEmail", () => {
   it.each([

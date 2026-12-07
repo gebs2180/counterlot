@@ -13,7 +13,7 @@ import { Field, FieldLabel } from "~/components/ui/field";
 import { Input } from "~/components/ui/input";
 import { getApp } from "~/lib/app-context.server";
 import { MIN_AGE } from "~/lib/drawings";
-import { lookupPickup, markPickedUp } from "~/lib/drawings.server";
+import { lookupPickup, markPickedUp, pickupSecrets } from "~/lib/drawings.server";
 import { formText } from "~/lib/forms";
 import { getOwnDrawing, requireSameOrigin, requireShop } from "~/lib/shop.server";
 import { site } from "~/lib/site";
@@ -43,7 +43,7 @@ export async function action({ request, params, context }: Route.ActionArgs) {
   const { shop: owner } = await requireShop(request, context);
   requireSameOrigin(request, context);
   const row = await getOwnDrawing(context, owner.id, params.id);
-  const app = { db: getApp(context).db, secret: getApp(context).config.authSecret };
+  const app = { db: getApp(context).db, secrets: pickupSecrets(getApp(context).config) };
   const form = await request.formData();
   const parsed = CodeInput.safeParse(formText(form, "code"));
   if (!parsed.success) {

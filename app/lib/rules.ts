@@ -7,13 +7,23 @@
  * - Version 2: the draw runs by itself within minutes of close (or earlier when the sponsor starts it), and entrants
  *   who aren't drawn get an email with their place on the backup list (app/lib/jobs.server.ts runs both only for
  *   version 2 and later).
+ * - Version 3: a win can be offered to an alternate only until RELEASE_DAYS_AFTER_PICKUP after pickup ends
+ *   (releaseWin refuses later releases for every version: earlier versions say the sponsor "may" offer it, which
+ *   stays true), so the deletion RETENTION_DAYS after pickup ends always holds.
  *
  * Built from the guardrails in gebs2180/autonomy docs/research/counterlot-drawing-law.md: the shop is the sponsor,
  * Counterlot the administrator; no purchase necessary; 18+; void in excluded states. Words: "drawing", never the
  * other words.
  */
 import { DRAW_METHOD } from "./draw";
-import { ALTERNATE_PICKUP_DAYS, MIN_AGE, PER_WINNER_LIMIT, PRICE_NOTE, RETENTION_DAYS } from "./drawings";
+import {
+  ALTERNATE_PICKUP_DAYS,
+  MIN_AGE,
+  PER_WINNER_LIMIT,
+  PRICE_NOTE,
+  RELEASE_DAYS_AFTER_PICKUP,
+  RETENTION_DAYS,
+} from "./drawings";
 import { parseExcluded, stateNames } from "./states";
 import { formatInZone } from "./zoned-time";
 
@@ -113,7 +123,9 @@ export function officialRules(d: RulesDrawing, urls: { entry: string; results: s
       heading: "Pickup",
       paragraphs: [
         `Pick up at ${d.sponsorName}, ${d.sponsorAddress}, between ${when(d.pickupStartsAt)} and ${when(d.pickupEndsAt)}. Bring the pickup code and a photo ID showing the name you entered and that you are ${MIN_AGE} or older.`,
-        `If a winner doesn't pick up in time, the sponsor may offer the item to the next alternate in draw order, who then has ${ALTERNATE_PICKUP_DAYS} days to pick up. This can repeat until the item is picked up or no alternates are left.`,
+        d.rulesVersion >= 3
+          ? `If a winner doesn't pick up in time, the sponsor may offer the item to the next alternate in draw order, who then has ${ALTERNATE_PICKUP_DAYS} days to pick up. This can repeat until the item is picked up, no alternates are left, or ${RELEASE_DAYS_AFTER_PICKUP} days have passed since pickup ended.`
+          : `If a winner doesn't pick up in time, the sponsor may offer the item to the next alternate in draw order, who then has ${ALTERNATE_PICKUP_DAYS} days to pick up. This can repeat until the item is picked up or no alternates are left.`,
       ],
     },
     {

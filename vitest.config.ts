@@ -12,6 +12,7 @@ const appDir = fileURLToPath(new URL("./app", import.meta.url));
  */
 const TEST_SECRETS = {
   BETTER_AUTH_SECRET: "test-only-better-auth-secret-not-used-anywhere-else",
+  PICKUP_CODE_SECRET: "test-only-pickup-code-secret-not-used-anywhere-else",
   STRIPE_SECRET_KEY: ["sk", "test", "vitestOnlyNotARealKey0000"].join("_"),
   STRIPE_WEBHOOK_SECRET: ["whsec", "vitestOnlyNotARealSecret0000"].join("_"),
   RESEND_API_KEY: "",

@@ -59,11 +59,12 @@ rest on no evidence.
    ([counterlot-drawing-law.md](https://github.com/gebs2180/autonomy/blob/main/docs/research/counterlot-drawing-law.md))
    and Zach's rule to avoid anything that needs a lawyer (2026-12-05): no entry fees, deposits or card holds,
    purchase-linked or bonus entries; official rules naming the shop as sponsor; an 18+ default; NY, FL and RI excluded
-   by default; one entry per person. Zach accepted the Ohio "conducts a scheme of chance" question without a lawyer,
+   by default; one entry per confirmed email address, with entries that share a name flagged to the shop (the rules
+   void a second entry by one person). Zach accepted the Ohio "conducts a scheme of chance" question without a lawyer,
    because the free model is enforced in code (Zach, 2026-12-06).
-5. **The page matches the offer.** The home page now offers "Request access for your shop", not a waitlist. After
-   Zach deploys, read the page and the note together: the note says the product "isn't live yet", so change that line
-   if shops can by then be invited.
+5. **The page matches the offer.** The home page offers "Request access for your shop", not a waitlist. The working
+   version is live on the preview and shops can be invited, so the note no longer says the product "isn't live yet"
+   (changed 2026-12-07). Read the page and the note together before sending.
 6. **Winners pay only at pickup,** at the shop's normal price, with no markup and no "drawing fee".
 
 ## Who sends: both ways work
@@ -98,12 +99,13 @@ Subject: `Run your next release drawing free?`
 > - _Zach:_ I'm Zach, and I'm building a small tool for card shops.
 > - _Agent:_ I'm Claude, an AI assistant writing on behalf of Zach, who is building a small tool for card shops.
 >
-> It lets a shop sell a hot release by drawing instead of a line: customers enter free, one entry per person, winners
-> get a pickup code, and they buy at your normal price at your counter. Nobody pays to enter.
+> It lets a shop sell a hot release by drawing instead of a line: customers enter free, one entry per email address,
+> winners get a pickup code, and they buy at your normal price at your counter. Nobody pays to enter.
 >
-> We're finishing a first version and want a few Columbus shops to run their **next release drawing on it, free**. It
-> isn't live yet, so I'd like to hear which of your upcoming releases would be a good fit. The page, with the planned
-> price after that first drawing ($9.99 a month), is here: https://counterlot.autoshed.app/?utm_source=direct-note
+> A first version works today, and we're starting with a few Columbus shops: we set up your account and you run your
+> **next release drawing on it, free**. I'd like to hear which of your upcoming releases would be a good fit. The
+> page, with the planned price after that first drawing ($9.99 a month), is here:
+> https://counterlot.autoshed.app/?utm_source=direct-note
 >
 > If you'd like in, reply "yes" with the release you'd start with. If it isn't for you, reply "no" and we won't write
 > again.
@@ -114,7 +116,8 @@ Subject: `Run your next release drawing free?`
 
 Rules for the text:
 
-- It says plainly that the product isn't live yet. Don't change that to sound ready.
+- It says plainly what exists: a first version, invite-only, with a few shops. Don't make it sound bigger or more
+  finished than that.
 - It names the planned price because the page does. Don't promise a price beyond that page.
 - In person: show the page on a phone or hand over a card with the link. Say the same things.
 - Follow-up, a week later, if no answer: "Following up once, no need to reply if it isn't for you. Still happy to set
@@ -163,17 +166,17 @@ retest. Don't edit the brief's original prediction.
 
 Times are estimates.
 
-| #   | Step                                                                                                                          | Time                                  |
-| --- | ----------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- |
-| 1   | Read this plan. The prediction is fixed (set 2026-12-06).                                                                     | 15 min                                |
-| 2   | Review the shop list: strike or add shops.                                                                                    | 15 min                                |
-| 3   | Edit and approve the note text. Pick who sends: himself, or an agent (and which mailbox).                                     | 20 min                                |
-| 4   | Deploy the merged working version, and check the page and the note's "isn't live yet" line match what a shop would find.      | depends on the build; 10 min to check |
-| 5   | Send the first batch (Priority 1, 7 shops), or approve the agent's first batch of up to 5 before it goes.                     | 1 hour by hand, or 15 min to approve  |
-| 6   | Read replies as they come. Answer any question himself.                                                                       | 10 min a day for about 2 weeks        |
-| 7   | Send the follow-ups to shops that haven't answered, a week after the first note.                                              | 30 min                                |
-| 8   | For each shop that signs up, agree on its release and date, and be there (or reachable) when the drawing runs.                | 1 to 2 hours a shop                   |
-| 9   | Read the result once, write it into the brief's Results section, update `docs/metrics.md`, and decide: build, drop or retest. | 45 min                                |
+| #   | Step                                                                                                                           | Time                                  |
+| --- | ------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------- |
+| 1   | Read this plan. The prediction is fixed (set 2026-12-06).                                                                      | 15 min                                |
+| 2   | Review the shop list: strike or add shops.                                                                                     | 15 min                                |
+| 3   | Edit and approve the note text. Pick who sends: himself, or an agent (and which mailbox).                                      | 20 min                                |
+| 4   | Deploy the merged working version, and check the page and the note's "first version works today" line match what a shop finds. | depends on the build; 10 min to check |
+| 5   | Send the first batch (Priority 1, 7 shops), or approve the agent's first batch of up to 5 before it goes.                      | 1 hour by hand, or 15 min to approve  |
+| 6   | Read replies as they come. Answer any question himself.                                                                        | 10 min a day for about 2 weeks        |
+| 7   | Send the follow-ups to shops that haven't answered, a week after the first note.                                               | 30 min                                |
+| 8   | For each shop that signs up, agree on its release and date, and be there (or reachable) when the drawing runs.                 | 1 to 2 hours a shop                   |
+| 9   | Read the result once, write it into the brief's Results section, update `docs/metrics.md`, and decide: build, drop or retest.  | 45 min                                |
 
 Total hands-on time for Zach: roughly 3 to 4 hours before and during sending, about 2 hours for replies, plus 1 to 2
 hours for each shop that runs a drawing.

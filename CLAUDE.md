@@ -1,15 +1,18 @@
 # CLAUDE.md
 
-Instructions for agents building an app from this template. Read this file, then `DESIGN.md` before any UI work.
-The person who owns these apps is Zach: "Zach" below means him.
+Instructions for agents working on Counterlot. Read this file, then `DESIGN.md` before any UI work. Counterlot
+belongs to Zach: "Zach" below means him.
 
 ## What this is
 
-This app is **Counterlot** (`counterlot`). Fair, verified drawings for scarce trading card releases, with pickup at your shop counter.
+**Counterlot** (`counterlot`) runs free, checkable release drawings for independent card shops: customers enter
+free, winners are drawn by a published, seed-committed shuffle, and they pick up and pay at the shop's counter. It is
+live on the preview environment at https://counterlot.autoshed.app, with invited shops only.
 
-A small full-stack web app that runs on Cloudflare Workers: server-rendered React pages, email + password accounts,
-a D1 (SQLite) database and Stripe Checkout in test mode. It started as a copy of `gebs2180/app-template`.
-Plans and decisions live in `gebs2180/autonomy`.
+A small full-stack web app on Cloudflare Workers: server-rendered React pages, email + password accounts for shops,
+a D1 (SQLite) database, Resend for email and Cron Triggers for the draw and the deletions. It started as a copy of
+`gebs2180/app-template` (Stripe Checkout is still there, switched off). The copy doesn't follow the template: a fix
+made there has to be ported here by hand. Plans and decisions live in `gebs2180/autonomy`.
 
 ## Drawings phase (MVP)
 
@@ -28,7 +31,11 @@ and outreach wait for Zach.
   has a printable counter sign at `/shop/drawings/<id>/sign` with a QR code drawn in-app (`app/lib/qr.ts`, `uqr`). NY, FL and RI are always excluded (`ALWAYS_EXCLUDED` in `app/lib/states.ts`); minimum age 18.
 - Entry: `/d/<slug>` through `app/lib/entries.server.ts` (honeypot, age gate, state, rate limits, Turnstile, one row
   per inbox, emailed confirmation by POST). One inbox: `normalizeEmail` (`app/lib/email-identity.ts`) lowercases,
-  drops `+tags`, and for Gmail drops dots and folds googlemail.com; the key is unique per drawing. The date of birth is never stored; under 13, nothing is.
+  drops `+tags`, and for Gmail drops dots and folds googlemail.com; the key is unique per drawing. So it is one entry
+  per confirmed email address, not per person: the shop's page and CSV flag entries that share a name
+  (`normalizeName`), and the rules void a second entry by one person. The date of birth is never stored; under 13,
+  nothing is. An age refusal sets a per-drawing, HttpOnly cookie (`age_refused_<slug>`, `AGE_REFUSAL_HOURS`, no date
+  of birth in it) that refuses that browser's next tries with the same words.
 - No payment, deposit, purchase or bonus entry: the `entry` table has no column for one, and
   `test/workers/drawing-rules.test.ts` pins its columns and bans the words "raffle" and "lottery" in code and copy.
 - The draw: `app/lib/draw.ts`. The SHA-256 of the seed is public from creation; the seed is revealed at the draw,
@@ -39,13 +46,19 @@ and outreach wait for Zach.
   drawing is undrawn and before its close (in the same SQL statement), and nothing draws until `DRAW_GRACE_MS` (1
   minute) after the close. The published method (`DRAW_METHOD`) and the code must match:
   `test/workers/draw.test.ts` pins an order from a separate implementation.
-- Pickup codes are derived from `BETTER_AUTH_SECRET` (HMAC). Rotating that secret voids every code already emailed:
-  don't rotate it while a drawing is in its pickup window.
+- Pickup codes are derived from `PICKUP_CODE_SECRET` (HMAC), set per environment by Zach. Drawings drawn before
+  that secret existed (`drawing.pickupCodeVersion` 1) keep deriving from `BETTER_AUTH_SECRET`
+  (`pickupSecretFor`), so their codes stay valid. Rotating either secret voids the codes it made: not during a
+  pickup window.
+- Releases: a shop can release an unclaimed win to the next alternate until `RELEASE_DAYS_AFTER_PICKUP` (7) days
+  after pickup ends (`releaseWin`), so every deadline is over before the deletion 30 days after pickup ends.
 - Cron Triggers (`workers/scheduled.ts` → `app/lib/jobs.server.ts`): every 5 minutes, draw each drawing whose
   entries closed at least a minute ago (same `runDraw` as the button, whose claim lets only one draw through) and email the shop, email
   entrants who weren't drawn their place on the backup list, and send due shop welcomes (the draw and the outcome
   emails only for drawings under rules version `AUTOMATIC_RULES_VERSION` (2) or later, which promise them); daily at 08:00 UTC, delete entrants' email, name and state `RETENTION_DAYS` (30) after a
-  drawing's pickup ends (`app/lib/retention.server.ts`). Locally, trigger one with
+  drawing's pickup ends (`app/lib/retention.server.ts`), then email `ADMIN_EMAILS` a summary. A failed draw or
+  email step is emailed to `ADMIN_EMAILS` as it happens, at most hourly per step and drawing
+  (`app/lib/alerts.server.ts`, recorded in `ops_failure`: no entrant data). Locally, trigger one with
   `http://localhost:5173/cdn-cgi/local/scheduled?cron=*/5+*+*+*+*`.
 - Still here from the landing page: the waitlist (now "Request access") through `app/lib/waitlist.server.ts`, page
   views by UTC day and `utm_source` in `workers/handler.ts`, and `/admin` with `/admin/waitlist.csv` for
@@ -76,24 +89,23 @@ changing routing, loaders, actions or middleware.
 
 On Windows use `npm.cmd` (and `npx.cmd`) from PowerShell.
 
-| Command                                              | What it does                                                                      |
-| ---------------------------------------------------- | --------------------------------------------------------------------------------- |
-| `npm install`                                        | Install (exact versions; also generates `worker-configuration.d.ts`)              |
-| `npm run setup`                                      | Once per clone: create `.dev.vars` with a generated auth secret, migrate local D1 |
-| `npm run dev`                                        | Dev server on http://localhost:5173 (port is fixed: it is `APP_URL`)              |
-| `npm run db:seed`                                    | Local demo account (prints its password) and sample notes                         |
-| `npm run admin:create -- --env preview`              | Zach: create or reset the owner account (also `--env production`, `--local`)      |
-| `npm run shop:create -- --env preview`               | Zach: invite a shop or update its profile (also `--env production`, `--local`)    |
-| `npm run typecheck`                                  | Generate types (Wrangler + React Router), then `tsc -b`                           |
-| `npm run lint` / `npm run format`                    | ESLint (type-aware) + Prettier check / Prettier write                             |
-| `npm test`                                           | All tests (`npx vitest run --project workers` or `--project node` for one)        |
-| `npm run build`                                      | Production build into `build/`                                                    |
-| `npm run preview`                                    | Build, then serve the build locally on 5173                                       |
-| `npm run smoke -- <url>`                             | Read-only checks against a running app (CI runs it against the preview)           |
-| `npm run db:generate -- --name <change>`             | New migration from `app/db/schema.ts`                                             |
-| `npm run db:migrate:local`                           | Apply migrations to the local D1                                                  |
-| `npm run typegen`                                    | Regenerate `Env` types and route types after editing `wrangler.jsonc` or routes   |
-| `npm run new-app -- <slug> "<Name>" "<description>"` | Rename a fresh copy (see "Start a new app")                                       |
+| Command                                  | What it does                                                                      |
+| ---------------------------------------- | --------------------------------------------------------------------------------- |
+| `npm install`                            | Install (exact versions; also generates `worker-configuration.d.ts`)              |
+| `npm run setup`                          | Once per clone: create `.dev.vars` with a generated auth secret, migrate local D1 |
+| `npm run dev`                            | Dev server on http://localhost:5173 (port is fixed: it is `APP_URL`)              |
+| `npm run db:seed`                        | Local demo account (prints its password) and sample notes                         |
+| `npm run admin:create -- --env preview`  | Zach: create or reset the owner account (also `--env production`, `--local`)      |
+| `npm run shop:create -- --env preview`   | Zach: invite a shop or update its profile (also `--env production`, `--local`)    |
+| `npm run typecheck`                      | Generate types (Wrangler + React Router), then `tsc -b`                           |
+| `npm run lint` / `npm run format`        | ESLint (type-aware) + Prettier check / Prettier write                             |
+| `npm test`                               | All tests (`npx vitest run --project workers` or `--project node` for one)        |
+| `npm run build`                          | Production build into `build/`                                                    |
+| `npm run preview`                        | Build, then serve the build locally on 5173                                       |
+| `npm run smoke -- <url>`                 | Read-only checks against a running app (CI runs it against the preview)           |
+| `npm run db:generate -- --name <change>` | New migration from `app/db/schema.ts`                                             |
+| `npm run db:migrate:local`               | Apply migrations to the local D1                                                  |
+| `npm run typegen`                        | Regenerate `Env` types and route types after editing `wrangler.jsonc` or routes   |
 
 Zach runs anything that changes a server: `db:migrate:preview`, `db:migrate:production`, `deploy:preview`,
 `deploy:production`, `wrangler d1 create`, `wrangler secret put`. Sessions run read-only checks only.
@@ -116,7 +128,7 @@ app/
   app.css                  Design tokens (must match DESIGN.md)
 workers/app.ts             Worker entry; workers/handler.ts does config checks, context, headers, logging
 migrations/                SQL migrations (generated; review before applying)
-scripts/                   setup-local, seed, smoke, new-app (Node, run with type stripping)
+scripts/                   setup-local, seed, smoke, check-deploy, create-shop, create-admin (Node, type stripping)
 test/workers/              Tests that run in workerd with a real local D1
 test/node/                 Tests for scripts and repository checks (design tokens)
 ```
@@ -215,11 +227,13 @@ uses `ring-ring` (not `ring-ring/50`) so it stays visible.
 - CSP: `app/lib/security-headers.server.ts`. Documents get a per-request nonce; scripts never get `'unsafe-inline'`
   or `'unsafe-eval'`. A new third-party origin goes into the one matching directive there. Static files get their
   headers from `public/_headers`.
-- `/healthz` checks D1. Logs are JSON objects via `log.info("event.name", { fields })` (`app/lib/log.server.ts`);
+- `/healthz` checks D1 and that every file in `migrations/` is applied (503 naming the missing ones), and reports
+  the git commit the Worker was built from. Logs are JSON objects via `log.info("event.name", { fields })` (`app/lib/log.server.ts`);
   never log secrets, tokens, cookies or URLs with query strings.
 - Errors go through `reportError` (`app/lib/observability.server.ts`), which logs 4xx route responses as
   `http.not_found` (info) or `http.client_error` (warn) and everything else as `error.unhandled`; it explains
-  where Sentry plugs in once there is a DSN.
+  where Sentry plugs in once there is a DSN. Until then the cron's own failures reach Zach by email
+  (`app/lib/alerts.server.ts`); a Worker that can't start, or Resend being down, shows only in the logs.
 
 ## Tests
 
@@ -252,30 +266,17 @@ uses `ring-ring` (not `ring-ring/50`) so it stays visible.
 - `npm run typegen` after changing `wrangler.jsonc` or adding a route, or types go stale.
 - The top-level Wrangler environment refuses to serve on a non-localhost hostname. Never deploy it: always deploy
   with `npm run deploy:preview` or `npm run deploy:production`.
-- `wrangler d1 migrations apply` for preview or production changes a server: Zach runs it.
+- The deploy scripts refuse anything but a clean `main` that matches `origin/main` (`scripts/check-deploy.ts`): a
+  deploy from a stale checkout once left a merged fix off the template's preview. Check `/healthz`'s `commit` after
+  a deploy.
+- `wrangler d1 migrations apply` for preview or production changes a server: Zach runs it, before the deploy.
 - Stripe's package prints sourcemap warnings under Vite; `vitest.config.ts` filters them.
 
-## Start a new app
+## Production
 
-1. Zach creates the repository from this template on GitHub and clones it.
-2. `npm install`, then `npm run new-app -- <slug> "<Display name>" "<One-line description>"`. The slug names the
-   Worker, its databases (`<slug>-preview`, `<slug>-production`) and its preview host, `<slug>.autoshed.app`. The
-   script also renames the app in this file, `README.md`, `DESIGN.md` and `docs/deploy.md`.
-3. `npm run setup`, `npm run dev`, and check sign-up, the emailed link (in the terminal) and the dashboard. Commit
-   the renamed files.
-4. Give the app its identity: accent color and voice in `DESIGN.md` and `app/app.css` together (the design-token
-   test keeps them in step), and `/impeccable init` for `PRODUCT.md` if you use Impeccable.
-5. Deploy the preview by following [docs/deploy.md](docs/deploy.md): exact PowerShell commands for the database,
-   the Stripe webhook endpoint (`<APP_URL>/api/stripe/webhook`, events `checkout.session.completed`,
-   `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`,
-   `checkout.session.expired`, `charge.refunded`, `charge.dispute.closed`), Managed Payments on in test mode,
-   Resend, the secrets, the deploy and the smoke test. Zach runs every step that
-   changes Cloudflare, Stripe or Resend.
-6. Production follows the same steps with `--env production` and the `:production` scripts, after setting its
-   database id, `APP_URL` and `EMAIL_FROM` in `wrangler.jsonc` (and `routes` for its host). Live Stripe keys and
-   `STRIPE_ALLOW_LIVE_KEYS: "true"` come last, from Zach, at launch.
-7. Zach adds a ruleset on `main` that requires the CI jobs `typecheck`, `lint`, `test` and `build`.
-8. An app that is dropped gets torn down: [docs/deploy.md](docs/deploy.md), "Tear down".
+Not set up yet. It follows [docs/deploy.md](docs/deploy.md) with `--env production` and the `:production` scripts,
+after setting its database id, `APP_URL` and `EMAIL_FROM` in `wrangler.jsonc` (and `routes` for its host). Live
+Stripe keys and `STRIPE_ALLOW_LIVE_KEYS: "true"` come last, from Zach, if Counterlot ever takes payments.
 
 ## Decisions
 

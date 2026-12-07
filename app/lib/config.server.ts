@@ -19,6 +19,11 @@ export interface AppConfig {
   /** Origin the app is served from, without a trailing slash, e.g. "https://app.example.com". */
   appUrl: string;
   authSecret: string;
+  /**
+   * Derives pickup codes (app/lib/drawings.server.ts), apart from BETTER_AUTH_SECRET so a leak of one doesn't force
+   * rotating the other in a pickup window. Locally, when unset, it is derived from BETTER_AUTH_SECRET.
+   */
+  pickupCodeSecret: string;
   emailFrom: string;
   /** Unset only in local development, where mail is logged to the console instead. */
   resendApiKey: string | undefined;
@@ -60,6 +65,7 @@ const envSchema = z.object({
   EMAIL_FROM: z.string().min(3),
   STRIPE_ALLOW_LIVE_KEYS: z.enum(["true", "false"]).default("false"),
   BETTER_AUTH_SECRET: optionalString,
+  PICKUP_CODE_SECRET: optionalString,
   RESEND_API_KEY: optionalString,
   STRIPE_SECRET_KEY: optionalString,
   STRIPE_WEBHOOK_SECRET: optionalString,
@@ -141,6 +147,19 @@ export function parseConfig(env: Record<string, unknown>): AppConfig {
     problems.push("BETTER_AUTH_SECRET must be at least 32 characters");
   }
 
+  const pickupCodeSecret = vars.PICKUP_CODE_SECRET;
+  if (!pickupCodeSecret) {
+    if (deployed) {
+      problems.push(
+        `PICKUP_CODE_SECRET is missing: Zach sets it once per environment with a fresh random value (docs/deploy.md, step 6: node -e "process.stdout.write(require('node:crypto').randomBytes(32).toString('base64url'))" | npx.cmd wrangler secret put PICKUP_CODE_SECRET --config wrangler.jsonc --env ${appEnv})`,
+      );
+    }
+  } else if (pickupCodeSecret.length < 32) {
+    problems.push("PICKUP_CODE_SECRET must be at least 32 characters");
+  } else if (pickupCodeSecret === vars.BETTER_AUTH_SECRET) {
+    problems.push("PICKUP_CODE_SECRET must be a different value from BETTER_AUTH_SECRET");
+  }
+
   if (deployed && PLACEHOLDER.test(vars.EMAIL_FROM)) {
     problems.push("EMAIL_FROM still contains a REPLACE_ME placeholder");
   }
@@ -193,6 +212,8 @@ export function parseConfig(env: Record<string, unknown>): AppConfig {
     appEnv,
     appUrl,
     authSecret: vars.BETTER_AUTH_SECRET as string,
+    // Locally only: a stand-in derived from the auth secret, so `npm run dev` works without another secret.
+    pickupCodeSecret: pickupCodeSecret ?? `local-pickup-codes:${vars.BETTER_AUTH_SECRET as string}`,
     emailFrom: vars.EMAIL_FROM,
     resendApiKey: vars.RESEND_API_KEY,
     stripe,

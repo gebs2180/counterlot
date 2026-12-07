@@ -13,8 +13,7 @@ The lab's plan and decisions live in [gebs2180/autonomy](https://github.com/gebs
 - **Payments**: Stripe Checkout in test mode, with a signed, idempotent webhook
 - **Ops**: `/healthz`, strict security headers (nonce-based CSP, HSTS), JSON logs, CI and Dependabot
 
-Working on the code? Start with [CLAUDE.md](CLAUDE.md): commands, how to add tables and pages, the rules, and the
-new-app checklist.
+Working on the code? Start with [CLAUDE.md](CLAUDE.md): commands, how to add tables and pages, and the rules.
 
 ## Run it locally
 

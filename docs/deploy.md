@@ -159,6 +159,15 @@ answer yes. The Worker is called `counterlot-preview`.
 node -e "process.stdout.write(require('node:crypto').randomBytes(32).toString('base64url'))" | npx.cmd wrangler secret put BETTER_AUTH_SECRET --config wrangler.jsonc --env preview
 ```
 
+`PICKUP_CODE_SECRET` derives winners' pickup codes. It is a second fresh random value, never the same as
+`BETTER_AUTH_SECRET`, generated and piped in the same way. Without it the Worker refuses to start (`config.invalid`
+names it). Set it once and leave it: rotating it voids every pickup code issued since, so never during a pickup
+window. Drawings drawn before it existed keep their codes from `BETTER_AUTH_SECRET`.
+
+```powershell
+node -e "process.stdout.write(require('node:crypto').randomBytes(32).toString('base64url'))" | npx.cmd wrangler secret put PICKUP_CODE_SECRET --config wrangler.jsonc --env preview
+```
+
 Stripe **test** secret key (`sk_test_...`, from **Developers > API keys** in test mode). Live keys are refused:
 
 ```powershell
@@ -183,14 +192,14 @@ The Turnstile secret key from step 3a:
 npx.cmd wrangler secret put TURNSTILE_SECRET_KEY --config wrangler.jsonc --env preview
 ```
 
-Who may open `/admin`: your address (comma-separated for more than one). It is a secret only to keep it out of this
-public repository:
+Who may open `/admin`, and who gets the alert emails when the cron's draw or emails fail and the daily summary:
+your address (comma-separated for more than one). It is a secret only to keep it out of this public repository:
 
 ```powershell
 npx.cmd wrangler secret put ADMIN_EMAILS --config wrangler.jsonc --env preview
 ```
 
-Check that all six are set (this prints names only, read-only):
+Check that all seven are set (this prints names only, read-only):
 
 ```powershell
 npx.cmd wrangler secret list --config wrangler.jsonc --env preview
@@ -222,9 +231,18 @@ node -e "process.stdout.write(['re', 'NotARealKey'].join('_'))" | npx.cmd wrangl
 npm.cmd run deploy:preview
 ```
 
-This builds with `CLOUDFLARE_ENV=preview`, then runs `wrangler deploy`. The first deploy also creates the Custom
+This first runs `scripts/check-deploy.ts`, which refuses to deploy unless the checkout is `main`, has no
+uncommitted changes and matches `origin/main` (it fetches first). If it refuses, do what it says (usually
+`git switch main; git pull`) and run the deploy again. (A deploy from a checkout that hadn't pulled once left the
+template's preview on old code after a merge, Zach, 2026-12-05.) For an emergency deploy of another commit, set
+`$env:DEPLOY_ANY_COMMIT = "1"` for that one command, or use a rollback (step 10).
+
+It then builds with `CLOUDFLARE_ENV=preview` and runs `wrangler deploy`. The first deploy also creates the Custom
 Domain `counterlot.autoshed.app` (DNS record and certificate), which can take a minute or two. The output ends with
 the version id and `counterlot.autoshed.app (custom domain)`.
+
+Every later deploy: pull `main`, set any new secret (step 6), run step 3 if `migrations/` changed, then this step and
+the smoke test. Migrations first: the new code reads the new columns.
 
 ## 7a. Create your admin account (Zach)
 
@@ -256,7 +274,12 @@ The deploy registers two Cron Triggers, which `wrangler deploy` shows:
 
 - Every 5 minutes: draw each drawing whose entries have closed (the shop's Draw button still works earlier, and
   the two can't both draw) and email the shop, and send due welcome emails.
-- Daily at 08:00 UTC: delete entrants' personal data 30 days after a drawing's pickup ends.
+- Daily at 08:00 UTC: delete entrants' personal data 30 days after a drawing's pickup ends, then email
+  `ADMIN_EMAILS` a summary (drawings drawn, failures, winners still waiting for a code). A summary that doesn't
+  arrive means the cron isn't running.
+
+A failed draw or email step in either one is emailed to `ADMIN_EMAILS` as it happens, at most once an hour per step
+and drawing.
 
 ## 8. Smoke test (anyone)
 
@@ -264,9 +287,14 @@ The deploy registers two Cron Triggers, which `wrangler deploy` shows:
 npm.cmd run smoke -- https://counterlot.autoshed.app
 ```
 
-Read-only. It checks `/healthz` (configuration valid, D1 answering, version id), the home page and its security
-headers, that `/dashboard` turns anonymous visitors away, and that `GET /api/stripe/webhook` is refused. If
-`/healthz` answers 500, read the logs (step 9): `config.invalid` names the missing or wrong setting.
+Read-only. It checks `/healthz` (configuration valid, D1 answering, every migration in the build applied), the
+home page and its security headers, that `/dashboard` turns anonymous visitors away, and that
+`GET /api/stripe/webhook` is refused. It prints the version id and the git commit the Worker was built from: check
+that the commit is `git rev-parse --short origin/main`.
+
+- `/healthz` answers 500: read the logs (step 9). `config.invalid` names the missing or wrong setting.
+- `/healthz` answers 503 with `checks.migrations` listing files: the database is missing those migrations. Run
+  step 3, then the smoke test again.
 
 Then check the landing page by hand in a browser:
 

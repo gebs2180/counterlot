@@ -119,7 +119,11 @@ export function DrawingForm({
         <ul className="mt-2 list-disc pl-5 text-muted-foreground">
           <li>Free to enter: no purchase, payment, deposit, card hold, membership or bonus entries.</li>
           <li>Price: {PRICE_NOTE.toLowerCase()}.</li>
-          <li>Entrants must be {MIN_AGE} or older, one entry per person.</li>
+          <li>Entrants must be {MIN_AGE} or older.</li>
+          <li>
+            One entry per confirmed email address. Entries that share a name are flagged in your list: the rules void a
+            second entry by the same person.
+          </li>
           <li>The rules can&apos;t change once entries open.</li>
         </ul>
       </div>

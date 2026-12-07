@@ -4,7 +4,10 @@
  * published draw), win and pickup statuses, and the drawing's counts, seed and hash. What goes: email and its
  * normalized form, name, state, and the token and code hashes.
  *
- * A drawing waits while any alternate's own pickup deadline is less than RETENTION_DAYS old.
+ * releaseWin stops RELEASE_DAYS_AFTER_PICKUP after pickup ends, so every alternate's deadline is over well before
+ * this runs and the promise ("RETENTION_DAYS after pickup ends") holds as written. The one exception is a release
+ * made before that limit existed: a drawing waits while one of its wins is still open for pickup, so a code already
+ * emailed keeps working until its deadline.
  */
 import { and, eq, gt, isNull, lt } from "drizzle-orm";
 
@@ -22,12 +25,15 @@ export async function purgeExpiredEntrantData(db: Database, now = Date.now()): P
     .where(and(isNull(drawing.purgedAt), lt(drawing.pickupEndsAt, cutoff)));
   const purged: string[] = [];
   for (const { id } of due) {
-    const pending = await db
+    const open = await db
       .select({ id: entry.id })
       .from(entry)
-      .where(and(eq(entry.drawingId, id), gt(entry.pickupDeadline, cutoff)))
+      .where(and(eq(entry.drawingId, id), eq(entry.winStatus, "won"), gt(entry.pickupDeadline, new Date(now))))
       .limit(1);
-    if (pending.length > 0) continue;
+    if (open.length > 0) {
+      log.warn("retention.waiting_for_pickup", { drawingId: id });
+      continue;
+    }
     await db.batch([
       db
         .update(entry)

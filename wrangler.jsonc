@@ -38,11 +38,13 @@
   },
   // Names only. Values go in .dev.vars (local) or `wrangler secret put --env <env>` (deployed).
   // Wrangler loads ONLY the names listed here from .dev.vars, so every secret the app reads must be listed,
-  // even the ones that may stay empty locally. Locally only BETTER_AUTH_SECRET needs a value: with empty Stripe
+  // even the ones that may stay empty locally. Locally only BETTER_AUTH_SECRET needs a value (PICKUP_CODE_SECRET
+  // falls back to one derived from it locally; deployed it must be set): with empty Stripe
   // keys checkout is switched off, and with an empty RESEND_API_KEY emails are printed to the terminal.
   "secrets": {
     "required": [
       "BETTER_AUTH_SECRET",
+      "PICKUP_CODE_SECRET",
       "STRIPE_SECRET_KEY",
       "STRIPE_WEBHOOK_SECRET",
       "RESEND_API_KEY",
@@ -100,6 +102,7 @@
       "secrets": {
         "required": [
           "BETTER_AUTH_SECRET",
+          "PICKUP_CODE_SECRET",
           "STRIPE_SECRET_KEY",
           "STRIPE_WEBHOOK_SECRET",
           "RESEND_API_KEY",
@@ -144,6 +147,7 @@
       "secrets": {
         "required": [
           "BETTER_AUTH_SECRET",
+          "PICKUP_CODE_SECRET",
           "STRIPE_SECRET_KEY",
           "STRIPE_WEBHOOK_SECRET",
           "RESEND_API_KEY",
