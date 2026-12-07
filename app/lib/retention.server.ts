@@ -1,8 +1,8 @@
 /**
  * Deletes entrants' personal data RETENTION_DAYS after a drawing's pickup ends, run daily by the Cron Trigger in
  * wrangler.jsonc (workers/app.ts). What stays: entry ids and confirmation times (so anyone can still rerun the
- * published draw), win and pickup statuses, and the drawing's counts, seed and hash. What goes: email, name, state,
- * and the token and code hashes.
+ * published draw), win and pickup statuses, and the drawing's counts, seed and hash. What goes: email and its
+ * normalized form, name, state, and the token and code hashes.
  *
  * A drawing waits while any alternate's own pickup deadline is less than RETENTION_DAYS old.
  */
@@ -33,6 +33,7 @@ export async function purgeExpiredEntrantData(db: Database, now = Date.now()): P
         .update(entry)
         .set({
           email: null,
+          normalizedEmail: null,
           name: null,
           state: null,
           confirmTokenHash: null,

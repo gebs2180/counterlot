@@ -58,6 +58,7 @@ export default function ConfirmEntry({ loaderData, actionData }: Route.Component
             </FormAlert>
           ) : null}
           <input type="hidden" name="token" value={params.get("token") ?? ""} />
+          <p className="font-medium">Press the button to finish. Your entry counts only after you press it.</p>
           <Button type="submit" size="lg" className="self-start" disabled={submitting}>
             {submitting ? "Confirming…" : "Confirm my entry"}
           </Button>

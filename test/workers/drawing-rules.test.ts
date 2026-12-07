@@ -24,6 +24,7 @@ describe("free entry, enforced by the data model", () => {
         "id",
         "drawingId",
         "email",
+        "normalizedEmail",
         "name",
         "state",
         "confirmTokenHash",

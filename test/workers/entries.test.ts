@@ -204,6 +204,72 @@ describe("one entry per email", () => {
     expect(rows[0]?.confirmedAt).toBeInstanceOf(Date);
   });
 
+  const rowsForInbox = (inbox: string) =>
+    createAppContext()
+      .app.db.select()
+      .from(entry)
+      .where(eq(entry.normalizedEmail, inbox))
+      .then((rows) => rows.filter((row) => row.drawingId === open.id));
+
+  it("treats Gmail dots, +tags, googlemail.com and case as one inbox, and mails the spelling typed", async () => {
+    const first = await enter({ email: "Kim.Lee+box@Gmail.com", name: "Kim", state: "OH", ...ADULT });
+    const second = await enter({ email: "kimlee@googlemail.com", name: "Kim Lee", state: "OH", ...ADULT });
+    expect(second.result).toEqual(first.result);
+    expect(second.sent[0]?.to).toBe("kimlee@googlemail.com");
+    const rows = await rowsForInbox("kimlee@gmail.com");
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ email: "kim.lee+box@gmail.com", name: "Kim Lee" });
+
+    const { app } = createAppContext();
+    expect(await confirmEntry(app, open, tokenFrom(second.sent[0]?.text ?? ""))).toMatchObject({ ok: true });
+    const third = await enter({ email: "K.I.M.L.E.E@gmail.com", name: "Again", state: "OH", ...ADULT });
+    expect(third.result).toEqual(first.result);
+    expect(third.sent).toHaveLength(0);
+    expect(await rowsForInbox("kimlee@gmail.com")).toHaveLength(1);
+  });
+
+  it("treats a +tag at any domain as the same inbox", async () => {
+    await enter({ email: "Pat+one@Shop.Test", name: "Pat", state: "OH", ...ADULT });
+    const again = await enter({ email: "pat@shop.test", name: "Pat", state: "OH", ...ADULT });
+    expect(again.result).toEqual({ entered: true });
+    expect(await rowsForInbox("pat@shop.test")).toHaveLength(1);
+  });
+
+  it("keeps dotted addresses at other domains as different entrants", async () => {
+    await enter({ email: "lee.ann@shop.test", name: "Lee", state: "OH", ...ADULT });
+    await enter({ email: "leeann@shop.test", name: "Lee", state: "OH", ...ADULT });
+    expect(await rowsForInbox("lee.ann@shop.test")).toHaveLength(1);
+    expect(await rowsForInbox("leeann@shop.test")).toHaveLength(1);
+  });
+
+  it("handles a repeat of an older entry that has no inbox key", async () => {
+    // Rows from before migration 0005 whose inbox another row already held were left without a key.
+    const { app } = createAppContext();
+    await app.db.insert(entry).values({ drawingId: open.id, email: "old@shop.test", name: "Old", state: "OH" });
+    await app.db.insert(entry).values({
+      drawingId: open.id,
+      email: "old+1@shop.test",
+      normalizedEmail: "old@shop.test",
+      name: "Old",
+      state: "OH",
+    });
+    // The keyed row holds the inbox, so a repeat of the unkeyed spelling updates that row instead of failing.
+    const again = await enter({ email: "old@shop.test", name: "Old again", state: "OH", ...ADULT });
+    expect(again.result).toEqual({ entered: true });
+    expect(await entriesFor("old@shop.test")).toHaveLength(1);
+    expect(await rowsForInbox("old@shop.test")).toMatchObject([{ email: "old+1@shop.test", name: "Old again" }]);
+  });
+
+  it("counts every spelling of an inbox against one per-address limit", async () => {
+    const spellings = ["sam@gmail.com", "s.am@gmail.com", "sa.m+1@googlemail.com"];
+    for (const email of spellings) {
+      expect((await enter({ email, name: "S", state: "OH", ...ADULT })).result).toEqual({ entered: true });
+    }
+    expect((await enter({ email: "SAM+2@gmail.com", name: "S", state: "OH", ...ADULT })).result).toMatchObject({
+      status: 429,
+    });
+  });
+
   it("limits tries per address", async () => {
     const email = "spam@example.test";
     for (let i = 0; i < ENTRY_LIMITS.perAddressPerHour; i += 1) {

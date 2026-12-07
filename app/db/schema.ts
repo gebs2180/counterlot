@@ -217,9 +217,9 @@ export const WIN_STATUSES = ["won", "picked_up", "released"] as const;
 export type WinStatus = (typeof WIN_STATUSES)[number];
 
 /**
- * One entry per email address per drawing. It counts only once confirmed through the emailed link, before entries
- * close. Date of birth is checked but never stored. Email, name and state are personal data: set to null 30 days
- * after the pickup window ends, leaving the id (published on the results page) and the draw record.
+ * One entry per inbox per drawing (normalizedEmail). It counts only once confirmed through the emailed link, before
+ * entries close. Date of birth is checked but never stored. Email, name and state are personal data: set to null 30
+ * days after the pickup window ends, leaving the id (published on the results page) and the draw record.
  */
 export const entry = sqliteTable(
   "entry",
@@ -232,6 +232,8 @@ export const entry = sqliteTable(
       .references(() => drawing.id, { onDelete: "cascade" }),
     /** Lowercased. Null after the personal data is deleted. */
     email: text("email"),
+    /** One key per inbox (normalizeEmail in app/lib/email-identity.ts), unique per drawing. Null after deletion. */
+    normalizedEmail: text("normalized_email"),
     name: text("name"),
     state: text("state"),
     /** SHA-256 of the confirmation token; the token itself is only in the email. */
@@ -250,6 +252,7 @@ export const entry = sqliteTable(
   },
   (table) => [
     uniqueIndex("entry_drawing_id_email_idx").on(table.drawingId, table.email),
+    uniqueIndex("entry_drawing_id_normalized_email_idx").on(table.drawingId, table.normalizedEmail),
     index("entry_drawing_id_confirmed_at_idx").on(table.drawingId, table.confirmedAt),
     index("entry_confirm_token_hash_idx").on(table.confirmTokenHash),
     index("entry_drawing_id_pickup_code_hash_idx").on(table.drawingId, table.pickupCodeHash),
