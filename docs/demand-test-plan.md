@@ -7,8 +7,8 @@ the shop list, the note text and who sends before anything goes out.
 
 - **No paid ads** (Zach, 2026-12-06). The Google Ads setup, keywords, ad copy and budget options were in earlier
   versions of this file (PR 4 in git history) and are removed. Nothing in this plan costs cash.
-- **The offer to a shop is its next release drawing, run free.** It is not a waitlist. A separate session is building a
-  working first version so invited shops can run real drawings.
+- **The offer to a shop is its next release drawing, run free.** It is not a waitlist. The working first version, where
+  invited shops run real drawings, is merged (counterlot #7 to #10).
 - **Where:** independent card and hobby shops in the Columbus, Ohio metro area, from
   [outreach-list-columbus.md](outreach-list-columbus.md).
 
@@ -37,10 +37,10 @@ What each step says:
 - If nobody signs up, the idea is probably dropped. If shops sign up but don't run a drawing, ask why before anything
   else (the product, the date, the rules or nerves).
 
-### Prediction (proposed, for Zach to set before the first note)
+### Prediction (set by Zach, 2026-12-06; never edited)
 
-I have no evidence for these numbers. They are a starting point for Zach to change, and then they are fixed: written
-before the test, never edited after.
+Zach kept this prediction as drafted and it is now fixed: written before the test, never edited after. The numbers
+rest on no evidence.
 
 - Of 16 shops contacted: **about 5 reply, 3 sign up, 1 to 2 run a real drawing.**
 - **Confidence:** low. With 16 shops, one shop moves a rate by 6 points, so the counts matter more than the
@@ -52,17 +52,18 @@ before the test, never edited after.
 
 1. **Zach approves the list.** Strike any shop he doesn't want, add any he knows.
 2. **Zach approves the note text** below and picks who sends it (next section).
-3. **A working version exists** that a shop can actually use for a real drawing. Until then, the note can only
-   promise what is true ("we're building it"), and no shop can be counted at step 3.
+3. **A working version exists** that a shop can actually use for a real drawing. It is merged (counterlot #7 to #10).
+   Until Zach deploys it and a shop is invited, the note can only promise what is true, and no shop can be counted
+   at step 3.
 4. **The product enforces the free model**, per the law research
    ([counterlot-drawing-law.md](https://github.com/gebs2180/autonomy/blob/main/docs/research/counterlot-drawing-law.md))
    and Zach's rule to avoid anything that needs a lawyer (2026-12-05): no entry fees, deposits or card holds,
    purchase-linked or bonus entries; official rules naming the shop as sponsor; an 18+ default; NY, FL and RI excluded
-   by default; one entry per person. Ohio has no sweepstakes registration, but its ban on schemes of chance covers
-   whoever "conducts" one. That is an open question in the law research, so the build session must keep the drawing
-   free in code, and Zach decides whether to go ahead on that basis.
-5. **The page matches the offer.** The home page still says "not built yet" and offers a waitlist. The build session
-   should update it before the first note links to it.
+   by default; one entry per person. Zach accepted the Ohio "conducts a scheme of chance" question without a lawyer,
+   because the free model is enforced in code (Zach, 2026-12-06).
+5. **The page matches the offer.** The home page now offers "Request access for your shop", not a waitlist. After
+   Zach deploys, read the page and the note together: the note says the product "isn't live yet", so change that line
+   if shops can by then be invited.
 6. **Winners pay only at pickup,** at the shop's normal price, with no markup and no "drawing fee".
 
 ## Who sends: both ways work
@@ -162,18 +163,17 @@ retest. Don't edit the brief's original prediction.
 
 Times are estimates.
 
-| #   | Step                                                                                                                                   | Time                                  |
-| --- | -------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- |
-| 1   | Read this plan. Change the proposed prediction if he wants, and say he's happy with it. It's fixed after that.                         | 15 min                                |
-| 2   | Review the shop list: strike or add shops.                                                                                             | 15 min                                |
-| 3   | Edit and approve the note text. Pick who sends: himself, or an agent (and which mailbox).                                              | 20 min                                |
-| 4   | Wait for the build session's first working version, and check the page now matches the offer (no "not built yet" line, no "waitlist"). | depends on the build; 10 min to check |
-| 5   | Decide whether to go ahead on the Ohio question in "Before anything is sent", item 4.                                                  | 10 min                                |
-| 6   | Send the first batch (Priority 1, 7 shops), or approve the agent's first batch of up to 5 before it goes.                              | 1 hour by hand, or 15 min to approve  |
-| 7   | Read replies as they come. Answer any question himself.                                                                                | 10 min a day for about 2 weeks        |
-| 8   | Send the follow-ups to shops that haven't answered, a week after the first note.                                                       | 30 min                                |
-| 9   | For each shop that signs up, agree on its release and date, and be there (or reachable) when the drawing runs.                         | 1 to 2 hours a shop                   |
-| 10  | Read the result once, write it into the brief's Results section, update `docs/metrics.md`, and decide: build, drop or retest.          | 45 min                                |
+| #   | Step                                                                                                                          | Time                                  |
+| --- | ----------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- |
+| 1   | Read this plan. The prediction is fixed (set 2026-12-06).                                                                     | 15 min                                |
+| 2   | Review the shop list: strike or add shops.                                                                                    | 15 min                                |
+| 3   | Edit and approve the note text. Pick who sends: himself, or an agent (and which mailbox).                                     | 20 min                                |
+| 4   | Deploy the merged working version, and check the page and the note's "isn't live yet" line match what a shop would find.      | depends on the build; 10 min to check |
+| 5   | Send the first batch (Priority 1, 7 shops), or approve the agent's first batch of up to 5 before it goes.                     | 1 hour by hand, or 15 min to approve  |
+| 6   | Read replies as they come. Answer any question himself.                                                                       | 10 min a day for about 2 weeks        |
+| 7   | Send the follow-ups to shops that haven't answered, a week after the first note.                                              | 30 min                                |
+| 8   | For each shop that signs up, agree on its release and date, and be there (or reachable) when the drawing runs.                | 1 to 2 hours a shop                   |
+| 9   | Read the result once, write it into the brief's Results section, update `docs/metrics.md`, and decide: build, drop or retest. | 45 min                                |
 
 Total hands-on time for Zach: roughly 3 to 4 hours before and during sending, about 2 hours for replies, plus 1 to 2
 hours for each shop that runs a drawing.
