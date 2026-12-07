@@ -104,7 +104,7 @@ Subject: `Run your next release drawing free?`
 >
 > A first version works today, and we're starting with a few Columbus shops: we set up your account and you run your
 > **next release drawing on it, free**. I'd like to hear which of your upcoming releases would be a good fit. The
-> page, with the planned price after that first drawing ($9.99 a month), is here:
+> page is here:
 > https://counterlot.autoshed.app/?utm_source=direct-note
 >
 > If you'd like in, reply "yes" with the release you'd start with. If it isn't for you, reply "no" and we won't write
