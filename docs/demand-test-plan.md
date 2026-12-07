@@ -236,7 +236,8 @@ Rules for the note:
 
 ### Building the list (15 to 25 independent card shops)
 
-**Not built yet.** I need the city or region from the main session. Method, from public listings only:
+**Built for Columbus, Ohio (Zach's choice, 2026-12-06): [outreach-list-columbus.md](outreach-list-columbus.md).**
+Method used, from public listings only:
 
 1. Search Google Maps (and Apple Maps or Yelp as a cross-check) for `trading card store`, `hobby shop`, `comic and card
 shop`, `game store` and `collectibles store` inside the chosen area.
