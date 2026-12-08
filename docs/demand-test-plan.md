@@ -129,8 +129,25 @@ Rules for the text:
   finished than that.
 - It names the planned price because the page does. Don't promise a price beyond that page.
 - In person: show the page on a phone or hand over a card with the link. Say the same things.
+- **No link in the first note** (Zach, 2026-12-07). A stranger's link looks like malware, and Gmail connector drafts
+  wrap links in a google.com redirect. The note shows a screenshot of the home page and a sample drawing instead,
+  offers to show it in person, and asks for a reply. The link goes only to shops that reply. The sent drafts differ
+  from the template above in wording; they are what was approved.
 - Follow-up, a week later, if no answer: "Following up once, no need to reply if it isn't for you. Still happy to set
   up your next release drawing free." Then stop.
+
+## In person, for Priority 1 shops (Zach, 2026-12-07)
+
+A local developer at the counter is a stronger trust signal than any email. Visiting is optional and counts the same
+as a note (route "in person" in the log).
+
+- **When:** a quiet weekday afternoon, not a release day or event night.
+- **Bring:** the same screenshot as the email on your phone, plus the live home page. A shop that says yes gets its
+  printable counter sign once its first drawing is set up.
+- **Say:** the same things as the note. Who you are, that it's free, one entry per confirmed email, winners pay the
+  normal price at the counter. Ask which upcoming release would fit.
+- **Don't:** push for a yes on the spot, or leave a link card with someone who said no.
+- **After:** log it the same day. If they emailed already, count the shop once, at its furthest step.
 
 ## The list
 
