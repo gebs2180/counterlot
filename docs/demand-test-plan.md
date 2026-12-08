@@ -48,6 +48,15 @@ rest on no evidence.
 - Fewer than 10 shops contacted means nothing yet. A shop that signs up but has no release in the test window can't
   reach step 3: log it as "no release in window", not as a failure.
 
+### Pass mark (set by Zach, 2026-12-07, before any note was sent)
+
+This is the agreed success measure Gate 1 compares the critic's pick against. It is separate from the prediction
+above, which stays as written.
+
+- **Pass:** at least 1 shop runs a real drawing.
+- **Drop:** no shop signs up.
+- **Anything in between** (sign-ups but no drawing): read the shops' reasons, then Zach decides build, drop or retest.
+
 ## Before anything is sent
 
 1. **Zach approves the list.** Strike any shop he doesn't want, add any he knows.
