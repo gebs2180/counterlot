@@ -10,7 +10,9 @@
     // Plain data shared with test/node/stripe-events.test.ts (no Workers or DOM types).
     "app/lib/stripe-events.ts",
     // Plain code shared with test/node/email-identity.test.ts, which checks migration 0005's backfill against it.
-    "app/lib/email-identity.ts"
+    "app/lib/email-identity.ts",
+    // The CSV export's pure helpers, property-tested in test/node/csv.property.test.ts.
+    "app/lib/csv.ts"
   ],
   // Loaded only by the Better Auth CLI (it imports app code, which the cloudflare project typechecks).
   "exclude": ["scripts/auth-schema.config.ts"],

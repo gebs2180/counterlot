@@ -73,7 +73,8 @@ describe("admin access", () => {
     expect(body).toContain('"csv@shop.test","\'=HYPERLINK(""x"")","A, B"');
   });
 
-  it.each(["+1", "-1", "@x", "  =1", "\t1"])("defuses %j", (value) => {
+  // Full-width =, +, - and @ too: some spreadsheets read them as formula starts.
+  it.each(["+1", "-1", "@x", "  =1", "\t1", "＝1", "＋1", "－1", "＠x"])("defuses %j", (value) => {
     const row = {
       id: "i",
       email: "a@b.test",

@@ -25,6 +25,7 @@ import {
   RETENTION_DAYS,
 } from "./drawings";
 import type { AppConfig } from "./config.server";
+import { toCsv } from "./csv";
 import { BATCH_LIMIT, type Mailer } from "./email.server";
 import { normalizeName } from "./email-identity";
 import { log, serializeError } from "./log.server";
@@ -683,12 +684,6 @@ export async function resultRows(db: Database, row: Drawing): Promise<ResultRow[
   });
 }
 
-/** One CSV cell. A leading quote stops spreadsheets from running an entrant's text as a formula. */
-function csvCell(value: string): string {
-  const safe = /^\s*[=+\-@]|^[\t\r]/.test(value) ? `'${value}` : value;
-  return `"${safe.replaceAll('"', '""')}"`;
-}
-
 export function resultsCsv(rows: readonly ResultRow[]): string {
   const iso = (date: Date | null) => date?.toISOString() ?? "";
   const lines = [
@@ -719,7 +714,7 @@ export function resultsCsv(rows: readonly ResultRow[]): string {
       r.sameName > 0 ? String(r.sameName + 1) : "",
     ]),
   ];
-  return `\uFEFF${lines.map((cells) => cells.map(csvCell).join(",")).join("\r\n")}\r\n`;
+  return toCsv(lines);
 }
 
 /** Counts for the shop's drawing page. */
