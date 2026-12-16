@@ -1,7 +1,7 @@
-# CLAUDE.md
+# AGENTS.md
 
-Instructions for agents working on Counterlot. Read this file, then `DESIGN.md` before any UI work. Counterlot
-belongs to Zach: "Zach" below means him.
+Instructions for agents working on Counterlot. Every coding tool reads this file: Codex directly, Claude Code through
+`CLAUDE.md`. Read this file, then `DESIGN.md` before any UI work. Counterlot belongs to Zach: "Zach" below means him.
 
 ## What this is
 
@@ -62,7 +62,10 @@ and outreach wait for Zach.
   `http://localhost:5173/cdn-cgi/local/scheduled?cron=*/5+*+*+*+*`.
 - Still here from the landing page: the waitlist (now "Request access") through `app/lib/waitlist.server.ts`, page
   views by UTC day and `utm_source` in `workers/handler.ts`, and `/admin` with `/admin/waitlist.csv` for
-  `ADMIN_EMAILS` (account from `npm run admin:create`).
+  `ADMIN_EMAILS` (account from `npm run admin:create`). Sources (`app/lib/traffic.ts`): `ads`, the tracked-link
+  channels `direct-note`, `host`, `group`, `intro` and `social`, then `none` and `other`; the column is plain text,
+  so adding a source needs no migration. The "who runs this" line under the form
+  (`app/components/who-runs-this.tsx`) stays.
 - Switched off, not deleted: `PUBLIC_SIGNUP` and `CHECKOUT_ENABLED` in `wrangler.jsonc`. Tests run with both on
   (`vitest.config.ts`).
 - The privacy note on the home page and the official rules (`app/lib/rules.ts`) promise what the code stores and

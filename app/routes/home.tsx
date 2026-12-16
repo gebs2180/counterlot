@@ -7,6 +7,7 @@ import { data, Form, useNavigation } from "react-router";
 
 import { FormAlert } from "~/components/form-alert";
 import { Turnstile } from "~/components/turnstile";
+import { WhoRunsThis } from "~/components/who-runs-this";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
@@ -126,6 +127,7 @@ export default function Home({ loaderData, actionData }: Route.ComponentProps) {
         ) : (
           <WaitlistForm loaderData={loaderData} actionData={actionData} />
         )}
+        <WhoRunsThis />
       </section>
 
       <section id="privacy" className="flex max-w-xl scroll-mt-4 flex-col gap-3" aria-labelledby="privacy-heading">
