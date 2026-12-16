@@ -45,6 +45,9 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
+      # A migration that drops or renames, or adds a NOT NULL column without a default, breaks rollback. Needs no install.
+      - name: Migrations safe to roll back
+        run: node scripts/check-migrations.ts
       - run: npm ci
       - run: npm run lint
 

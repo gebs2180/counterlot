@@ -71,6 +71,13 @@
       "when": 1796671283704,
       "tag": "0009_pickup_secret_and_ops_failures",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1797397579519,
+      "tag": "0010_ops_alerts",
+      "breakpoints": true
     }
   ]
 }

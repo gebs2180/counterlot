@@ -291,6 +291,8 @@ export const opsFailure = sqliteTable(
     step: text("step").notNull(),
     /** Null for a failure that isn't about one drawing (a shop welcome, the whole cron run). */
     drawingId: text("drawing_id"),
+    /** What failed within the step, when it isn't a drawing: a route for `request`, an HTTP status for `email`. */
+    key: text("key"),
     errorClass: text("error_class").notNull(),
     /** True when this failure was emailed to ADMIN_EMAILS (at most one per step and drawing per hour). */
     alerted: integer("alerted", { mode: "boolean" }).notNull().default(false),
@@ -300,6 +302,15 @@ export const opsFailure = sqliteTable(
   },
   (table) => [index("ops_failure_created_at_idx").on(table.createdAt)],
 );
+
+/** Emails this app sent per UTC day, for the quota warning and the daily summary. Counts only. */
+export const emailSendCount = sqliteTable("email_send_count", {
+  /** "YYYY-MM-DD", UTC. */
+  day: text("day").primaryKey(),
+  sent: integer("sent").notNull(),
+  /** Set once the day's quota warning has gone out, so it goes out once. */
+  warned: integer("warned", { mode: "boolean" }).notNull().default(false),
+});
 
 /** Fixed-window counters for public forms. Keys are keyed hashes, never raw network addresses. */
 export const formRateLimit = sqliteTable("form_rate_limit", {
