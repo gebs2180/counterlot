@@ -13,7 +13,7 @@ import { Field, FieldDescription, FieldGroup, FieldLabel, FieldLegend, FieldSet 
 import { Input } from "~/components/ui/input";
 import { getApp } from "~/lib/app-context.server";
 import { DRAWING_LIMITS, MIN_AGE, PER_WINNER_LIMIT, PHASE_LABEL, PRICE_NOTE } from "~/lib/drawings";
-import { createMailer } from "~/lib/email.server";
+import { getMailer } from "~/lib/mailer.server";
 import { submitEntry } from "~/lib/entries.server";
 import { drawingText, getDrawingBySlug, publicDrawing } from "~/lib/public-drawing.server";
 import { site } from "~/lib/site";
@@ -45,7 +45,7 @@ export async function loader({ params, context }: Route.LoaderArgs) {
 export async function action({ request, params, context }: Route.ActionArgs) {
   const app = getApp(context);
   const row = await getDrawingBySlug(app.db, params.slug);
-  const result = await submitEntry(app, createMailer(app.config, site.name), request, await request.formData(), row);
+  const result = await submitEntry(app, getMailer(app), request, await request.formData(), row);
   return result.entered ? result : data(result, { status: result.status });
 }
 

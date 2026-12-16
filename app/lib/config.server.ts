@@ -35,6 +35,12 @@ export interface AppConfig {
   adminEmails: readonly string[];
   /** Unset when no Turnstile widget is configured: the waitlist then relies on its honeypot and rate limits. */
   turnstile: TurnstileConfig | undefined;
+  /** Reply-To on every email the app sends, and the contact address in the page footer. Unset: neither. */
+  supportEmail: string | undefined;
+  /** A notice shown at the top of every page (MAINTENANCE_BANNER). Unset: no banner. */
+  maintenanceBanner: string | undefined;
+  /** Sends today (UTC) at which the alert addresses get one warning email a day (EMAIL_DAILY_ALERT_AT). */
+  emailDailyAlertAt: number;
 }
 
 export interface TurnstileConfig {
@@ -75,7 +81,17 @@ const envSchema = z.object({
   ADMIN_EMAILS: optionalString,
   TURNSTILE_SITE_KEY: optionalString,
   TURNSTILE_SECRET_KEY: optionalString,
+  SUPPORT_EMAIL: optionalString,
+  MAINTENANCE_BANNER: optionalString,
+  EMAIL_DAILY_ALERT_AT: z
+    .string()
+    .regex(/^[1-9][0-9]{0,6}$/, "must be a whole number from 1")
+    .default("80"),
 });
+
+/** Longer notices don't fit the banner; keep it to a sentence or two. */
+export const MAINTENANCE_BANNER_MAX = 300;
+const EMAIL_PATTERN = /^[^\s@<>",]+@[^\s@<>",]+\.[^\s@<>",]+$/;
 
 export function isLiveStripeKey(key: string): boolean {
   return LIVE_KEY_PREFIXES.some((prefix) => key.startsWith(prefix));
@@ -206,6 +222,10 @@ export function parseConfig(env: Record<string, unknown>): AppConfig {
     problems.push("TURNSTILE_SITE_KEY and TURNSTILE_SECRET_KEY must be set together, or both left empty");
   }
 
+  if (vars.SUPPORT_EMAIL && !EMAIL_PATTERN.test(vars.SUPPORT_EMAIL)) {
+    problems.push("SUPPORT_EMAIL must be one email address, e.g. support@example.com");
+  }
+
   if (problems.length > 0) throw new ConfigError(problems);
 
   return {
@@ -220,6 +240,13 @@ export function parseConfig(env: Record<string, unknown>): AppConfig {
     features: { publicSignup: vars.PUBLIC_SIGNUP === "true", checkout: vars.CHECKOUT_ENABLED === "true" },
     adminEmails,
     turnstile: siteKey && turnstileSecret ? { siteKey, secretKey: turnstileSecret } : undefined,
+    supportEmail: vars.SUPPORT_EMAIL?.toLowerCase(),
+    // Cut, never refused: a banner set during an incident must not take every page down with a config error.
+    maintenanceBanner:
+      vars.MAINTENANCE_BANNER && vars.MAINTENANCE_BANNER.length > MAINTENANCE_BANNER_MAX
+        ? `${vars.MAINTENANCE_BANNER.slice(0, MAINTENANCE_BANNER_MAX - 1)}…`
+        : vars.MAINTENANCE_BANNER,
+    emailDailyAlertAt: Number(vars.EMAIL_DAILY_ALERT_AT),
   };
 }
 

@@ -4,6 +4,10 @@
  * - With RESEND_API_KEY set: sends through the Resend HTTP API.
  * - Without it (local development only; config validation requires the key elsewhere): logs the message, links
  *   included, so you can click verification and reset links from the terminal.
+ *
+ * Every message carries `Reply-To: SUPPORT_EMAIL` when it is set: mail comes from a noreply address, and a reply
+ * to that is dropped. Request code sends through `getMailer` (app/lib/mailer.server.ts), which also counts sends and
+ * alerts on failures.
  */
 import type { AppConfig } from "./config.server";
 import { log } from "./log.server";
@@ -43,6 +47,8 @@ export function createResendMailer(options: {
   apiKey: string;
   from: string;
   userAgent: string;
+  /** Where replies go. Without it, replies go to `from`. */
+  replyTo?: string;
   fetch?: typeof fetch;
 }): Mailer {
   const doFetch = options.fetch ?? fetch;
@@ -70,6 +76,7 @@ export function createResendMailer(options: {
   const payload = (message: Omit<EmailMessage, "idempotencyKey">) => ({
     from: options.from,
     to: [message.to],
+    ...(options.replyTo ? { reply_to: [options.replyTo] } : {}),
     subject: message.subject,
     text: message.text,
     html: message.html,
@@ -89,11 +96,12 @@ export function createResendMailer(options: {
   };
 }
 
-export function createConsoleMailer(): Mailer {
+export function createConsoleMailer(options: { replyTo?: string } = {}): Mailer {
   const send = (message: Omit<EmailMessage, "idempotencyKey">) => {
     log.info("email.console", {
       note: "RESEND_API_KEY is not set, so this email was logged instead of sent",
       to: message.to,
+      replyTo: options.replyTo,
       subject: message.subject,
       body: message.text,
     });
@@ -112,6 +120,7 @@ export function createMailer(config: AppConfig, appName: string): Mailer {
     return createResendMailer({
       apiKey: config.resendApiKey,
       from: config.emailFrom,
+      replyTo: config.supportEmail,
       userAgent: `${appName.toLowerCase().replace(/[^a-z0-9]+/g, "-")}/1.0`,
     });
   }
@@ -119,5 +128,5 @@ export function createMailer(config: AppConfig, appName: string): Mailer {
     // parseConfig already refuses this; keep the guard so console mail (which logs links) never runs deployed.
     throw new Error("RESEND_API_KEY is required outside local development");
   }
-  return createConsoleMailer();
+  return createConsoleMailer({ replyTo: config.supportEmail });
 }

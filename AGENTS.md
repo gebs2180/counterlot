@@ -129,7 +129,8 @@ app/
   lib/                     Shared code: site name, products, redirects, auth client
   entry.server.tsx         SSR with a per-request CSP nonce
   app.css                  Design tokens (must match DESIGN.md)
-workers/app.ts             Worker entry; workers/handler.ts does config checks, context, headers, logging
+workers/app.ts             Worker entry (Sentry only with a DSN); workers/handler.ts does config checks, context,
+                           headers, logging; workers/scheduled.ts runs the Cron Triggers (app/lib/jobs.server.ts)
 migrations/                SQL migrations (generated; review before applying)
 scripts/                   setup-local, seed, smoke, check-deploy, create-shop, create-admin (Node, type stripping)
 test/workers/              Tests that run in workerd with a real local D1
@@ -219,11 +220,17 @@ uses `ring-ring` (not `ring-ring/50`) so it stays visible.
   `env.production`. Bindings, `vars` and `secrets` are not inherited: repeat them in every environment. The build
   picks the environment from `CLOUDFLARE_ENV` (see the `deploy:*` scripts).
 - `secrets.required` must list every secret the app reads: Wrangler loads only the listed names from `.dev.vars`.
-  Add a new secret there (all three environments), to `.dev.vars.example` (name only), and to `parseConfig`.
+  Add a new secret there (all three environments), to `.dev.vars.example` (name only), and to `parseConfig`. The two
+  exceptions, optional secrets that must not block a deploy, are below.
 - `app/lib/config.server.ts` validates the configuration on every request. A bad configuration makes the Worker
   answer 500 and log `config.invalid` with the setting's name (never its value).
-- R2 (`FILES`), Queues (`JOBS`) and Cron Triggers are stubbed, commented out, in `wrangler.jsonc`. Uncomment, create
-  the resource (Zach), then `npm run typegen`.
+- R2 (`FILES`) and Queues (`JOBS`) are stubbed, commented out, in `wrangler.jsonc`. Uncomment, create the resource
+  (Zach), then `npm run typegen`.
+- Two optional secrets are not in `secrets.required`, on purpose (Wrangler refuses to deploy while a required secret is
+  unset): `SENTRY_DSN` (error reporting, off without it) and `MAINTENANCE_BANNER` (a notice on every page, set and
+  removed with `wrangler secret put` / `delete`, no code deploy). Their types are in `app/env.d.ts`. Vars
+  `SUPPORT_EMAIL` (Reply-To on every email, and the footer's Help address) and `EMAIL_DAILY_ALERT_AT` are in every
+  environment. See [docs/ops/monitoring.md](docs/ops/monitoring.md).
 
 ## Security and operations
 
@@ -234,9 +241,17 @@ uses `ring-ring` (not `ring-ring/50`) so it stays visible.
   the git commit the Worker was built from. Logs are JSON objects via `log.info("event.name", { fields })` (`app/lib/log.server.ts`);
   never log secrets, tokens, cookies or URLs with query strings.
 - Errors go through `reportError` (`app/lib/observability.server.ts`), which logs 4xx route responses as
-  `http.not_found` (info) or `http.client_error` (warn) and everything else as `error.unhandled`; it explains
-  where Sentry plugs in once there is a DSN. Until then the cron's own failures reach Zach by email
-  (`app/lib/alerts.server.ts`); a Worker that can't start, or Resend being down, shows only in the logs.
+  `http.not_found` (info) or `http.client_error` (warn) and everything else as `error.unhandled`, sends those to
+  Sentry when `SENTRY_DSN` is set (`app/lib/sentry.server.ts`: no headers, cookies, bodies or user fields, and every
+  string scrubbed of addresses and tokens), and emails an alert to `ADMIN_EMAILS` at most hourly per route.
+- Alerts (`app/lib/alerts.server.ts`, recorded in `ops_failure`): failed cron steps, server errors on requests and
+  failed email sends, at most 10 request and email alerts an hour in all (the cron's steps are outside that cap); a daily email counter (`email_send_count`) that warns at
+  `EMAIL_DAILY_ALERT_AT`; the daily summary. Send all mail through `getMailer` (`app/lib/mailer.server.ts`) so it is
+  counted, batches per message. A Worker that can't start, or Resend being down, shows in Sentry and the outside
+  health check, not in these.
+- CI's lint job runs `node scripts/check-migrations.ts`: a migration that drops, renames, or adds a `NOT NULL` column
+  without a default fails unless it carries a `-- migration-guard: <why it is safe>` line, because a rollback keeps
+  the newer schema.
 
 ## Tests
 
@@ -306,7 +321,12 @@ Stripe keys and `STRIPE_ALLOW_LIVE_KEYS: "true"` come last, from Zach, if Counte
   (Zach, 2026-12-04)
 - Tests in workerd through `@cloudflare/vitest-plugin`; exact version pins, with install scripts allowed only
   through `allowScripts`; Dependabot with a 3-day cooldown. (Zach, 2026-12-04)
-- `secrets.required` lists every secret in all three Wrangler environments. (Zach, 2026-12-04)
+- `secrets.required` lists every secret in all three Wrangler environments. (Zach, 2026-12-04) Except `SENTRY_DSN` and
+  `MAINTENANCE_BANNER`, which are optional and must not block a deploy. (Session, 2026-12-15)
+- Ops kit from the 2026-12-14 operations review, carried from the template: Sentry through `@sentry/cloudflare` behind
+  `SENTRY_DSN`, with all data collection off and events scrubbed; `Reply-To: SUPPORT_EMAIL`; the maintenance banner as
+  a secret; request and email alerts and the email counter on the existing alerts; the CI migration guard. Which
+  Sentry account and the support promise are Zach's (queue G2, G3). (Session, 2026-12-15)
 - Drawings MVP scope: invite-only shops, free entry only (no payment, deposit, purchase or bonus entries, ever), NY,
   FL and RI always excluded, minimum age 18 with nothing stored under 13, a committed-seed verifiable draw, pickup
   codes, and entrant data deleted 30 days after pickup ends. (Zach, 2026-12-06)

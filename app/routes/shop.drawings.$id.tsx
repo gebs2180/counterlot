@@ -31,7 +31,7 @@ import {
   sendPickupEmails,
   updateDrawing,
 } from "~/lib/drawings.server";
-import { createMailer } from "~/lib/email.server";
+import { getMailer } from "~/lib/mailer.server";
 import { formText } from "~/lib/forms";
 import { drawingText } from "~/lib/public-drawing.server";
 import { getOwnDrawing, requireSameOrigin, requireShop } from "~/lib/shop.server";
@@ -113,7 +113,7 @@ export async function action({ request, params, context }: Route.ActionArgs) {
     db: app.db,
     secrets: pickupSecrets(app.config),
     appUrl: app.config.appUrl,
-    mailer: createMailer(app.config, site.name),
+    mailer: getMailer(app),
   };
   const form = await request.formData();
   const intent = formText(form, "intent");
