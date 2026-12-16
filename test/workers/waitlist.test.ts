@@ -65,6 +65,13 @@ describe("joining the waitlist", () => {
     expect((await rowFor("direct@shop.test"))?.utmSource).toBe("none");
   });
 
+  it("keeps each tracked-link channel by name", async () => {
+    for (const channel of ["direct-note", "host", "group", "intro", "social"]) {
+      await join({ email: `${channel}@shop.test`, utmSource: channel.toUpperCase() });
+      expect((await rowFor(`${channel}@shop.test`))?.utmSource).toBe(channel);
+    }
+  });
+
   it("explains bad input and gives the typed values back", async () => {
     const result = await join({ email: "not-an-address", city: "Springfield" });
     expect(result).toMatchObject({ joined: false, status: 400, values: { city: "Springfield" } });
