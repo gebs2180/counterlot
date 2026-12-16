@@ -11,6 +11,9 @@ The other steps only read.
 Every `wrangler` command below passes `--config wrangler.jsonc`. After a build, Wrangler otherwise picks up the
 built config in `build/server/` (through `.wrangler/deploy/config.json`) instead of the source file.
 
+What to do when the live app breaks, when someone asks for their data, and how to restore the database is in the
+[operations runbook](ops/runbook.md).
+
 What is already in place (Zach, 2026-12-04): the lab Cloudflare account with `autoshed.app` (proxied wildcard `*`
 AAAA `100::`, DNSSEC, Full (strict) TLS), a deploy API token for that account, and the Autoshed Stripe account.
 
@@ -69,6 +72,18 @@ npm.cmd run db:migrate:preview
 
 This runs `wrangler d1 migrations apply DB --remote --env preview --config wrangler.jsonc` and asks before it
 applies anything. Check that it lists every file in `migrations/`, then confirm.
+
+**Once the database holds anyone's records**, note its Time Travel bookmark before every migration, so there is a
+point to go back to if the migration goes wrong ([runbook](ops/runbook.md#restore-after-a-bad-change)). Keep the
+printed bookmark until the smoke test after the deploy passes:
+
+```powershell
+npx.cmd wrangler d1 time-travel info counterlot-preview --config wrangler.jsonc
+```
+
+Keep migrations additive (new tables, nullable columns). A migration that drops or renames a column, or adds a
+`NOT NULL` column without a default, makes a rollback to the older code fail: it needs its own plan, and the
+bookmark above.
 
 ## Landing page phase: the short path
 
@@ -241,8 +256,12 @@ It then builds with `CLOUDFLARE_ENV=preview` and runs `wrangler deploy`. The fir
 Domain `counterlot.autoshed.app` (DNS record and certificate), which can take a minute or two. The output ends with
 the version id and `counterlot.autoshed.app (custom domain)`.
 
-Every later deploy: pull `main`, set any new secret (step 6), run step 3 if `migrations/` changed, then this step and
-the smoke test. Migrations first: the new code reads the new columns.
+Every later deploy: pull `main`, set any new secret (step 6), run step 3 if `migrations/` changed (noting the
+bookmark first once the app holds anyone's records), then this step and the smoke test. Migrations first: the new
+code reads the new columns.
+
+The first deploy of a host also adds it to the lab's health check: a session adds the host to
+`scripts/live-hosts.json` in `gebs2180/autonomy` by PR, so a failure reaches Zach.
 
 ## 7a. Create your admin account (Zach)
 
@@ -339,7 +358,7 @@ npx.cmd wrangler rollback --name counterlot-preview --message "Why you rolled ba
 ```
 
 ```powershell
-npx.cmd wrangler rollback <version-id> --name counterlot-preview --message "Why you rolled back" --config wrangler.jsonc
+$version = Read-Host "Version ID from the list"; npx.cmd wrangler rollback $version --name counterlot-preview --message "Why you rolled back" --config wrangler.jsonc
 ```
 
 A rollback swaps the Worker's code and configuration only. Two things stay as they are:
@@ -350,14 +369,41 @@ A rollback swaps the Worker's code and configuration only. Two things stay as th
 
 After a rollback, run the smoke test (step 8) again.
 
+## 10a. Weekly export (Zach)
+
+Once the app holds anyone's records, keep a weekly export, because Time Travel only reaches back 7 days (30 on
+Workers Paid) and doesn't outlive a deleted database. The file holds users' email addresses and password hashes, so
+it goes outside the repository. Where these files live and for how long is Zach's decision (ops review, decision 6);
+until then, this folder in his home, and the last four kept. The export makes the database unavailable for a moment
+while it runs, so run it when the app is quiet:
+
+```powershell
+New-Item -ItemType Directory -Force "$HOME\db-exports" | Out-Null; npx.cmd wrangler d1 export counterlot-preview --remote --config wrangler.jsonc --env preview --output "$HOME\db-exports\counterlot-preview-$(Get-Date -Format yyyyMMdd).sql"
+```
+
+Delete all but the four newest:
+
+```powershell
+Get-ChildItem "$HOME\db-exports\counterlot-preview-*.sql" | Sort-Object Name -Descending | Select-Object -Skip 4 | Remove-Item
+```
+
 ## 11. Tear down
 
 For a dead app or a throwaway copy. **Never run this in the golden template's own repository**: its preview stays
 up. Deleting is **permanent**: check that every prompt names `counterlot-preview` before you confirm. A production
 environment is removed the same way, with `--env production` and the `-production` names.
 
-1. **Keep the data, if anyone needs it (Zach).** The export holds users' email addresses and password hashes, so it
-   goes outside the repository:
+0. **Keep the app's promises first (Zach).** Read the privacy note on the home page: the landing page promises "if
+   we decide not to build it, or shut it down, we delete the list". Entrants' data is deleted 30 days after each
+   drawing's pickup ends, and the shop terms say what shops are told. If people have accounts or records, tell them
+   before it closes with saved reply 5 in the [runbook](ops/runbook.md#saved-replies) (30 days' notice is the
+   review's proposal; the rule is Zach's decision, queue G9), and say whether they can get an export. Then ask a
+   session to remove the host from `scripts/live-hosts.json` in `gebs2180/autonomy` by PR, so the health check stops
+   checking it.
+
+1. **Keep the data only if the promise allows it (Zach).** Skip this step when the privacy note promises deletion,
+   and delete the weekly exports (step 10a) too. Otherwise, the export holds users' email addresses and password
+   hashes, so it goes outside the repository:
 
    ```powershell
    npx.cmd wrangler d1 export counterlot-preview --remote --config wrangler.jsonc --env preview --output "$HOME\counterlot-preview.sql"
