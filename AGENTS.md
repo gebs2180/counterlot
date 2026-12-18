@@ -59,7 +59,7 @@ and outreach wait for Zach.
   drawing's pickup ends (`app/lib/retention.server.ts`), then email `ADMIN_EMAILS` a summary. A failed draw or
   email step is emailed to `ADMIN_EMAILS` as it happens, at most hourly per step and drawing
   (`app/lib/alerts.server.ts`, recorded in `ops_failure`: no entrant data). Locally, trigger one with
-  `http://localhost:5173/cdn-cgi/local/scheduled?cron=*/5+*+*+*+*`.
+  `http://localhost:5173/cdn-cgi/handler/scheduled?cron=*/5+*+*+*+*`.
 - Still here from the landing page: the waitlist (now "Request access") through `app/lib/waitlist.server.ts`, page
   views by UTC day and `utm_source` in `workers/handler.ts`, and `/admin` with `/admin/waitlist.csv` for
   `ADMIN_EMAILS` (account from `npm run admin:create`). Sources (`app/lib/traffic.ts`): `ads`, the tracked-link
@@ -270,6 +270,13 @@ uses `ring-ring` (not `ring-ring/50`) so it stays visible.
   without Zach's written legal OK.
 - **Accounts and servers**: make no changes to Zach's Cloudflare, Stripe, Resend or GitHub settings. Personal
   accounts only, nothing from an employer.
+- **Deny rules**: `.claude/settings.json` stops Claude Code from reading `.env*` and `.dev.vars*` (not the `.example`
+  files) and from running commands that deploy, roll back, change secrets, write to or export remote D1, write to R2
+  or KV (local too) or Queues, migrate or create accounts on preview or production, change the Stripe account, or
+  discard work, force-push or change GitHub settings; each rule is written for Bash and for PowerShell. They match
+  command text only: `sh -c`, scripts, `npx --yes wrangler`, `npm exec`, `git -C`, full binary paths, `Get-Content`
+  and other tools get past them, so the rules above still apply. Rules load when a session starts. Changing the file
+  is Zach's edit (sessions are denied it). `/code-review` follows `REVIEW.md`. (Zach, 2026-12-17)
 - **Git**: never push to `main`. Branch, open a PR with `--body-file`, turn on auto-merge
   (`gh pr merge <n> --merge --auto`). Run `/code-review` on the diff before committing: high for auth, money and
   security changes.
@@ -332,3 +339,7 @@ Stripe keys and `STRIPE_ALLOW_LIVE_KEYS: "true"` come last, from Zach, if Counte
   codes, and entrant data deleted 30 days after pickup ends. (Zach, 2026-12-06)
 - Held majors: TypeScript 7 until typescript-eslint supports it, ESLint 10 until eslint-plugin-jsx-a11y does, and
   `@types/node` follows the Node runtime major (24). (Zach, 2026-12-04)
+- Claude Code deny rules in `.claude/settings.json` for anything that can't be undone, and a `REVIEW.md` for
+  `/code-review`, from Anthropic's post "Rethinking Claude Code best practices" (2026-12-16). (Zach, 2026-12-17) Beyond
+  the autonomy repo's set, the rules also deny `wrangler d1 export --remote` (it copies customers' data to disk) and
+  `stripe trigger` (its events reach every app on the Stripe account). (Session, 2026-12-17)
