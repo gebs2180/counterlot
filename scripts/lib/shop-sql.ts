@@ -37,14 +37,18 @@ export function checkShopInput(input: ShopInput, isState: (code: string) => bool
 
 /**
  * Creates the shop's user (confirmed, without a password) and its profile, or updates the profile when the user
- * already has one. Never touches an existing password. A new shop's welcome email is due (welcome_sent_at is null),
- * and a rerun makes it due again while the shop hasn't set a password: the 5-minute cron sends it with a fresh
- * "Set your password" link (app/lib/jobs.server.ts).
+ * already has one. Keeps the password of a confirmed account. An account nobody confirmed yet loses the one typed at
+ * sign-up, which proves nothing about who typed it, so the shop chooses its own. A new shop's welcome email is due
+ * (welcome_sent_at is null), and a rerun makes it due again while the shop hasn't set a password: the 5-minute cron
+ * sends it with a fresh "Set your password" link (app/lib/jobs.server.ts).
  */
 export function buildShopSql(input: ShopInput & { now: number }): string {
   const email = quote(input.email.trim().toLowerCase());
   const { now } = input;
+  const unconfirmed = `(SELECT id FROM user WHERE email = ${email} AND email_verified = 0)`;
   const statements = [
+    `DELETE FROM session WHERE user_id IN ${unconfirmed};`,
+    `DELETE FROM account WHERE provider_id = 'credential' AND user_id IN ${unconfirmed};`,
     `INSERT INTO user (id, name, email, email_verified, created_at, updated_at) SELECT ${quote(crypto.randomUUID())}, ${quote(input.name)}, ${email}, 1, ${now}, ${now} WHERE NOT EXISTS (SELECT 1 FROM user WHERE email = ${email});`,
     `UPDATE user SET email_verified = 1, updated_at = ${now} WHERE email = ${email};`,
     `INSERT INTO shop (id, user_id, name, city, state, pickup_address, contact_email, time_zone, created_at, updated_at) SELECT ${quote(crypto.randomUUID())}, id, ${quote(input.name)}, ${quote(input.city)}, ${quote(input.state)}, ${quote(input.pickupAddress)}, ${quote(input.contactEmail.trim().toLowerCase())}, ${quote(input.timeZone)}, ${now}, ${now} FROM user WHERE email = ${email} ON CONFLICT(user_id) DO UPDATE SET name = excluded.name, city = excluded.city, state = excluded.state, pickup_address = excluded.pickup_address, contact_email = excluded.contact_email, time_zone = excluded.time_zone, updated_at = excluded.updated_at;`,

@@ -7,10 +7,12 @@
  */
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
+import { APIError, createAuthMiddleware } from "better-auth/api";
 
 import type { Database } from "../db/client.server";
 import * as schema from "../db/schema";
 import type { AppConfig } from "./config.server";
+import { choosePasswordPath, confirmAfterReset, rememberSignUp } from "./email-confirmation.server";
 import { passwordResetEmail, verificationEmail } from "./emails";
 import type { Mailer } from "./email.server";
 import { log, serializeError } from "./log.server";
@@ -61,6 +63,33 @@ export function createAuth({ db, config, mailer, waitUntil, appName }: AuthDeps)
         sendInBackground("password-reset", () =>
           mailer.send({ to: user.email, ...passwordResetEmail({ appName, url }) }),
         ),
+      onPasswordReset: async ({ user }) => {
+        await confirmAfterReset(db, user.id);
+      },
+    },
+    databaseHooks: {
+      user: {
+        create: {
+          // An address in ADMIN_EMAILS gets its account from `npm run admin:create`, never from public sign-up. Better
+          // Auth answers a FORBIDDEN here as it answers an address that already has an account, so nobody can use
+          // sign-up to find out which addresses these are.
+          before: (newUser) =>
+            config.adminEmails.includes(newUser.email.toLowerCase())
+              ? Promise.reject(new APIError("FORBIDDEN"))
+              : Promise.resolve(),
+        },
+      },
+    },
+    hooks: {
+      before: createAuthMiddleware(async (ctx) => {
+        if (ctx.path === "/verify-email") {
+          const path = await choosePasswordPath(ctx);
+          if (path) throw ctx.redirect(`${config.appUrl}${path}`);
+        }
+      }),
+      after: createAuthMiddleware(async (ctx) => {
+        if (ctx.path === "/sign-up/email") await rememberSignUp(ctx);
+      }),
     },
     emailVerification: {
       sendOnSignUp: true,

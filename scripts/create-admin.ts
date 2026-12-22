@@ -1,6 +1,7 @@
 /**
- * Creates (or resets) the owner's account while public sign-up is off. The owner runs it in their own shell: it asks
- * for the email address and a password, which is hashed here and never printed or saved in plain text.
+ * Creates (or resets) the owner's account, whatever PUBLIC_SIGNUP says: public sign-up never makes an account for an
+ * address in ADMIN_EMAILS. The owner runs it in their own shell: it asks for the email address and a password, which
+ * is hashed here and never printed or saved in plain text.
  *
  *   npm run admin:create -- --env preview       (or --env production, or --local)
  *
