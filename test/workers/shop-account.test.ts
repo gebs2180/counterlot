@@ -1,8 +1,9 @@
 /** The account scripts/create-shop.ts makes: a shop with no password that sets one through "Forgot password". */
+import { hashPassword } from "better-auth/crypto";
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 
-import { shop, user, verification } from "~/db/schema";
+import { account, shop, user, verification } from "~/db/schema";
 import { getAuth } from "~/lib/auth.server";
 import { findShopForUser } from "~/lib/shop.server";
 import * as dashboard from "~/routes/dashboard";
@@ -69,6 +70,40 @@ describe("shop:create", () => {
     expect(reset.status).toBe(200);
     const signIn = await auth.api.signInEmail({ body: { email: "reset@corner.test", password }, asResponse: true });
     expect(signIn.status).toBe(200);
+  });
+
+  it("drops the password of an account nobody confirmed, and keeps a confirmed one's", async () => {
+    const { app } = createAppContext();
+    const auth = getAuth(app);
+    const email = "started@corner.test";
+    const signIn = async (password: string) =>
+      (await auth.api.signInEmail({ body: { email, password }, asResponse: true })).status;
+    const welcomeDue = async () => {
+      const owner = await app.db.select().from(user).where(eq(user.email, email)).get();
+      return (await findShopForUser(app.db, owner?.id ?? ""))?.welcomeSentAt === null;
+    };
+
+    await auth.api.signUpEmail({ body: { name: "Someone", email, password: "typed-by-someone-at-sign-up" } });
+    await run(buildShopSql({ ...INPUT, email, now: 4 }));
+    expect(await signIn("typed-by-someone-at-sign-up")).toBe(401);
+    expect(await welcomeDue()).toBe(true);
+
+    // The shop has since chosen its own: a rerun leaves it, and sends no second welcome.
+    const owner = await app.db.select().from(user).where(eq(user.email, email)).get();
+    await app.db.insert(account).values({
+      id: crypto.randomUUID(),
+      accountId: owner?.id ?? "",
+      providerId: "credential",
+      userId: owner?.id ?? "",
+      password: await hashPassword("chosen-by-the-shop-itself"),
+    });
+    await app.db
+      .update(shop)
+      .set({ welcomeSentAt: new Date() })
+      .where(eq(shop.userId, owner?.id ?? ""));
+    await run(buildShopSql({ ...INPUT, email, now: 5 }));
+    expect(await signIn("chosen-by-the-shop-itself")).toBe(200);
+    expect(await welcomeDue()).toBe(false);
   });
 
   it("sends a signed-in shop from the dashboard to its drawings", async () => {

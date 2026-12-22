@@ -265,9 +265,11 @@ The first deploy of a host also adds it to the lab's health check: a session add
 
 ## 7a. Create your admin account (Zach)
 
-Public sign-up is off, so this writes the account straight into the database. It asks for your address (the one in
-`ADMIN_EMAILS`) and a password of at least 15 characters, which isn't shown or saved in plain text. Running it again
-resets the password:
+Whatever `PUBLIC_SIGNUP` says: this is the only way to make an account for an address in `ADMIN_EMAILS`.
+Sign-up answers such an address with "Check your email" like any other, but makes no account and sends nothing. The
+command writes the account straight into the database. It asks for your address and a password of at least 15
+characters, which isn't shown or saved in plain text. Running it again resets the password and signs that account out
+everywhere:
 
 ```powershell
 npm.cmd run admin:create -- --env preview

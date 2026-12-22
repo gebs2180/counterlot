@@ -5,7 +5,8 @@
  *
  *   npm run shop:create -- --env preview       (or --env production, or --local)
  *
- * The SQL ends in "ON CONFLICT ... DO UPDATE" (the profile) and never changes an existing password.
+ * The SQL ends in "ON CONFLICT ... DO UPDATE" (the profile) and never changes the password of a
+ * confirmed account.
  */
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";

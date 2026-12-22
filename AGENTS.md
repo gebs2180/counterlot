@@ -62,10 +62,10 @@ and outreach wait for Zach.
   `http://localhost:5173/cdn-cgi/handler/scheduled?cron=*/5+*+*+*+*`.
 - Still here from the landing page: the waitlist (now "Request access") through `app/lib/waitlist.server.ts`, page
   views by UTC day and `utm_source` in `workers/handler.ts`, and `/admin` with `/admin/waitlist.csv` for
-  `ADMIN_EMAILS` (account from `npm run admin:create`). Sources (`app/lib/traffic.ts`): `ads`, the tracked-link
-  channels `direct-note`, `host`, `group`, `intro` and `social`, then `none` and `other`; the column is plain text,
-  so adding a source needs no migration. The "who runs this" line under the form
-  (`app/components/who-runs-this.tsx`) stays.
+  `ADMIN_EMAILS` (account from `npm run admin:create`; sign-up makes none for such an address, and answers as it does
+  for a taken one). Sources (`app/lib/traffic.ts`): `ads`, the tracked-link channels `direct-note`, `host`, `group`,
+  `intro` and `social`, then `none` and `other`; the column is plain text, so adding a source needs no migration.
+  The "who runs this" line under the form (`app/components/who-runs-this.tsx`) stays.
 - Switched off, not deleted: `PUBLIC_SIGNUP` and `CHECKOUT_ENABLED` in `wrangler.jsonc`. Tests run with both on
   (`vitest.config.ts`).
 - The privacy note on the home page and the official rules (`app/lib/rules.ts`) promise what the code stores and
@@ -183,6 +183,10 @@ uses `ring-ring` (not `ring-ring/50`) so it stays visible.
 - After changing Better Auth options or plugins, regenerate its tables:
   `npx auth@1.7.29 generate --config scripts/auth-schema.config.ts --output app/db/auth-schema.ts --yes`, then
   `npm run db:generate`.
+- The emailed confirmation link works in one step only in the browser that signed up (a signed cookie,
+  `app/lib/email-confirmation.server.ts`). Opened anywhere else, it leads to `/reset-password?confirm=1`: the person
+  chooses a password, which replaces the one typed at sign-up and confirms the address. Any completed password reset
+  confirms the address too. Keep it so: a password typed before the address was confirmed proves nothing.
 - Locally, verification and reset links are printed in the dev server's terminal.
 
 ## Payments
